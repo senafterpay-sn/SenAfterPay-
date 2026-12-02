@@ -1218,7 +1218,7 @@ const comp=()=>S.settings.find(x=>x.id==='company')||{};
 /* 3 niveaux : 1 = agent simple, 2 = agent qui gère des factures, 3 = directeur (choisi par le directeur dans Plus > Accès des agents) */
 const lvlOf=id=>((S.settings.find(x=>x.id==='lvl_'+id)||{}).level===2)?2:1;
 const lvl=()=>ME.isAdmin?3:lvlOf(ME.id);
-const LVN={1:'Niveau 1 · Simple',2:'Niveau 2 · Factures'};
+const LVN={1:'Agent simple',2:'Chef de facture'};
 async function logAct(type,detail){try{await put('logs',uid('l'),{t:new Date().toISOString(),type,detail,who:ME.isAdmin?'Dirigeant':'Employé'})}catch(e){}}
 
 /* ========= Écrans ========= */
@@ -1228,7 +1228,7 @@ function render(){
   const v=$('#view');if(!v)return;
   const LV=lvl();if(LV===1&&['books','more','clients'].includes(tab))tab='home';if(LV!==1&&tab==='rewards')tab='home';
   document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===(LV!==1&&tab==='stock'?'more':tab));b.style.display=(LV===1?(b.dataset.t==='books'||b.dataset.t==='more'||b.dataset.t==='clients'):(b.dataset.t==='rewards'||b.dataset.t==='stock'))?'none':''});
-  const wh=$('#who');if(wh){const t=ME.isAdmin?'Dirigeant':'Agent · niveau '+LV;if(wh.dataset.t!==t){wh.dataset.t=t;wh.innerHTML='<span class="badge">'+t+'</span>'}}
+  const wh=$('#who');if(wh){const t=ME.isAdmin?'Dirigeant':(LV===2?'Chef de facture':'Agent simple');if(wh.dataset.t!==t){wh.dataset.t=t;wh.innerHTML='<span class="badge">'+t+'</span>'}}
   if(!ready){v.innerHTML='<div class="empty">Chargement des données…</div>';return}
   ({home:vHome,sales:vSales,books:vBooks,due:vDue,clients:vClients,more:vMore,stock:vStock,rewards:vRewards})[tab](v);
   if(tab==='home'||tab==='due'){try{const h=cbCard();if(h)v.insertAdjacentHTML('afterbegin',h)}catch(e){}}
@@ -3504,7 +3504,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='02-12 · v55';
+const APP_VER='02-12 · v56';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3763,15 +3763,15 @@ function rewardsHTML(){
     const ids=[...new Set([...Object.keys(PROF).filter(i=>PROF[i].role!=='admin'&&PROF[i].active!==false),...Object.keys(col)])].filter(Boolean);
     const rows=ids.map(a=>{const lv=lvlOf(a),own=col[a]||0,tm=lv===2?team(a).reduce((t,x)=>t+(col[x]||0),0):0;return{a,lv,own,tm,g:gain(own,c.r1)+gain(tm,c.r2)}}).sort((x,y)=>y.g-x.g);
     const tot=rows.reduce((t,x)=>t+x.g,0);
-    return chips+`<div class="card"><b>Pourcentages</b><div class="grid2"><div><label for="rw1">Niveau 1 (sur ses ventes) %</label><input id="rw1" inputmode="decimal" value="${c.r1||''}" placeholder="ex. 5"></div><div><label for="rw2">Niveau 2 (sur les ventes de son équipe) %</label><input id="rw2" inputmode="decimal" value="${c.r2||''}" placeholder="ex. 2"></div></div>
-      <p class="note">Le niveau 2 gagne aussi ${pct(c.r1)} sur ses propres ventes, comme le niveau 1. Les pourcentages s'appliquent à l'argent réellement encaissé.</p><button class="btn" id="rwsv">Enregistrer les pourcentages</button></div>
+    return chips+`<div class="card"><b>Pourcentages</b><div class="grid2"><div><label for="rw1">Agent simple (sur ses ventes) %</label><input id="rw1" inputmode="decimal" value="${c.r1||''}" placeholder="ex. 5"></div><div><label for="rw2">Chef de facture (sur les ventes de son équipe) %</label><input id="rw2" inputmode="decimal" value="${c.r2||''}" placeholder="ex. 2"></div></div>
+      <p class="note">Le chef de facture gagne aussi ${pct(c.r1)} sur ses propres ventes, comme un agent simple. Les pourcentages s'appliquent à l'argent réellement encaissé.</p><button class="btn" id="rwsv">Enregistrer les pourcentages</button></div>
       <div class="sec"><h2>Gains ${R.label}</h2><span>${money(tot)}</span></div>
-      <div class="card scroll"><table class="tbl"><thead><tr><th>Agent</th><th class="n">Encaissé</th><th class="n">Équipe</th><th class="n">Gain</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(ownerName(x.a))}<br><small>Niveau ${x.lv}${x.lv===1&&chiefOfAgent(x.a)?' · chef : '+esc(ownerName(chiefOfAgent(x.a))):''}</small></td><td class="n">${money(x.own)}</td><td class="n">${x.lv===2?money(x.tm):'—'}</td><td class="n"><b>${money(x.g)}</b></td></tr>`).join('')||'<tr><td colspan="4">Aucun encaissement sur la période.</td></tr>'}</tbody></table></div>`;
+      <div class="card scroll"><table class="tbl"><thead><tr><th>Agent</th><th class="n">Encaissé</th><th class="n">Équipe</th><th class="n">Gain</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(ownerName(x.a))}<br><small>${x.lv===2?'Chef de facture':'Agent simple'}${x.lv===1&&chiefOfAgent(x.a)?' · chef : '+esc(ownerName(chiefOfAgent(x.a))):''}</small></td><td class="n">${money(x.own)}</td><td class="n">${x.lv===2?money(x.tm):'—'}</td><td class="n"><b>${money(x.g)}</b></td></tr>`).join('')||'<tr><td colspan="4">Aucun encaissement sur la période.</td></tr>'}</tbody></table></div>`;
   }
   const own=col[ME.id]||0,gOwn=gain(own,c.r1);
   let h=chips+`<div class="kpis"><div class="kpi big good"><span>Ma récompense ${R.label}</span><b>${money(gOwn+(LV===2?team(ME.id).reduce((t,x)=>t+gain(col[x]||0,c.r2),0):0))}</b><small>Calculée sur l'argent encaissé</small></div></div>
     <div class="list"><div class="row" style="cursor:default"><div class="l"><b>Mes ventes encaissées</b><small>${money(own)} × ${pct(c.r1)}</small></div><div class="r"><b>${money(gOwn)}</b></div></div>`;
-  if(LV===2){const T=team(ME.id);h+=T.map(a=>`<div class="row" style="cursor:default"><div class="l"><b>${esc(ownerName(a))}</b><small>${money(col[a]||0)} × ${pct(c.r2)} · équipe</small></div><div class="r"><b>${money(gain(col[a]||0,c.r2))}</b></div></div>`).join('')||'<div class="empty">Aucun agent niveau 1 dans votre équipe avec des encaissements.</div>'}
+  if(LV===2){const T=team(ME.id);h+=T.map(a=>`<div class="row" style="cursor:default"><div class="l"><b>${esc(ownerName(a))}</b><small>${money(col[a]||0)} × ${pct(c.r2)} · équipe</small></div><div class="r"><b>${money(gain(col[a]||0,c.r2))}</b></div></div>`).join('')||'<div class="empty">Aucun agent simple dans votre équipe avec des encaissements.</div>'}
   return h+'</div>';
 }
 function bindRewards(root,redraw){
@@ -3795,11 +3795,11 @@ async function openAccess(){
   if(!u||!u.list){setBody(o,'<p class="note" style="margin-top:0">Cet écran est disponible dans l\'application installée sur votre propre adresse.</p>');return}
   async function draw(){
     let L=[];try{L=await u.list()}catch(e){}
-    setBody(o,`<p class="note" style="margin-top:0"><b>Niveau 1</b> : agent simple (vente guidée, échéances, clients). <b>Niveau 2</b> : agent qui gère aussi des factures (onglet Factures et menu Plus). Un compte désactivé perd tout accès immédiatement. Ses ventes et ses paiements restent à son nom. Pour ajouter un agent : Supabase > Authentication > Users > Add user.</p>
+    setBody(o,`<p class="note" style="margin-top:0"><b>Agent simple</b> : (vente guidée, échéances, clients). <b>Chef de facture</b> : agent qui gère aussi des factures (onglet Factures et menu Plus). Un compte désactivé perd tout accès immédiatement. Ses ventes et ses paiements restent à son nom. Pour ajouter un agent : Supabase > Authentication > Users > Add user.</p>
     ${L.map(x=>`<div class="vrow"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(x.name||'Sans nom')}</b><span class="pill ${x.active===false?'bad':'ok'}">${x.active===false?'Désactivé':(x.role==='admin'?'Directeur':'Actif')}</span></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="n_${x.id}" value="${esc(x.name)}" aria-label="Nom" style="flex:1;min-width:0"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="z_${x.id}" value="${esc(x.zone||'')}" placeholder="Zone ou ville (ex. Pikine)" aria-label="Zone" style="flex:1;min-width:0"><button type="button" class="btn sm sec2" data-sv="${x.id}">Enregistrer</button></div>
-      ${x.role==='admin'?'':`<div class="seg" style="margin-top:8px"><button type="button" data-lv="${x.id}|1" aria-pressed="${lvlOf(x.id)===1}">Niveau 1 · Simple</button><button type="button" data-lv="${x.id}|2" aria-pressed="${lvlOf(x.id)===2}">Niveau 2 · Factures</button></div>${lvlOf(x.id)===1?`<label style="margin-top:8px">Chef (agent niveau 2)</label><select data-ch="${x.id}"><option value="">Aucun chef</option>${L.filter(q=>q.role!=='admin'&&q.id!==x.id&&lvlOf(q.id)===2).map(q=>`<option value="${q.id}" ${chiefOfAgent(x.id)===q.id?'selected':''}>${esc(q.name||'Sans nom')}</option>`).join('')}</select>`:''}<button type="button" class="btn sm ${x.active===false?'':'danger'}" style="margin-top:8px" data-tg="${x.id}">${x.active===false?'Réactiver le compte':'Désactiver le compte'}</button>`}</div>`).join('')||'<div class="empty">Aucun compte.</div>'}
+      ${x.role==='admin'?'':`<div class="seg" style="margin-top:8px"><button type="button" data-lv="${x.id}|1" aria-pressed="${lvlOf(x.id)===1}">Agent simple</button><button type="button" data-lv="${x.id}|2" aria-pressed="${lvlOf(x.id)===2}">Chef de facture</button></div>${lvlOf(x.id)===1?`<label style="margin-top:8px">Chef (chef de facture)</label><select data-ch="${x.id}"><option value="">Aucun chef</option>${L.filter(q=>q.role!=='admin'&&q.id!==x.id&&lvlOf(q.id)===2).map(q=>`<option value="${q.id}" ${chiefOfAgent(x.id)===q.id?'selected':''}>${esc(q.name||'Sans nom')}</option>`).join('')}</select>`:''}<button type="button" class="btn sm ${x.active===false?'':'danger'}" style="margin-top:8px" data-tg="${x.id}">${x.active===false?'Réactiver le compte':'Désactiver le compte'}</button>`}</div>`).join('')||'<div class="empty">Aucun compte.</div>'}
     <p class="note" id="aerr" style="color:var(--bad)"></p>`);
     const run=async(fn)=>{try{await fn();draw()}catch(e){$('#aerr',o.el).textContent='Refusé : '+(e&&e.message||'erreur')}};
     o.el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>run(()=>u.update(b.dataset.sv,{name:(document.getElementById('n_'+b.dataset.sv)||{}).value||'',zone:(document.getElementById('z_'+b.dataset.sv)||{}).value||''}).then(loadProf)));
