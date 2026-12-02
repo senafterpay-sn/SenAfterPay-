@@ -53,6 +53,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .mh{margin:34px 0 4px;padding:13px 16px;border-radius:12px;background:var(--accent);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.mh span{font:800 20px var(--f-body)}.mh small{font:700 13px var(--f-body);opacity:.92}
 .acts a,.acts button{flex:1;min-width:76px;border:0;cursor:pointer;text-align:center;text-decoration:none;padding:10px 8px;border-radius:10px;font:700 13px var(--f-body);background:var(--accent-soft);color:var(--accent)}
+.more{margin-top:6px}.more summary{cursor:pointer;color:var(--mute);font:700 13px var(--f-body);padding:6px 2px;list-style:none}.more summary::-webkit-details-marker{display:none}.more[open] .acts{margin-top:6px}
 .acts a.wa,.acts button.wa{background:var(--ok-soft);color:var(--ok)}
 .chart{width:100%;height:auto;display:block} .chart text{fill:var(--mute);font:11px var(--f-body)} .chart .bar-r{fill:var(--accent)} .chart line{stroke:var(--line)}
 .dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
@@ -1014,7 +1015,11 @@ async function put(c,id,obj){
   if(DB){await DB.collection(c).doc(id).set(obj)}
   else{const i=S[c].findIndex(x=>x.id===id);const o={id,...obj};if(i>=0)S[c][i]=o;else S[c].push(o);lsPut(c);rerender()}
 }
-const __put=put;put=async function(c,id,obj){const r=await __put(c,id,obj);try{TRK.onPut(c,id,obj)}catch(e){}return r};
+const __put=put;put=async function(c,id,obj){const r=await __put(c,id,obj);try{TRK.onPut(c,id,obj)}catch(e){}try{if(SMS_COLS.includes(c))schedSms()}catch(e){}return r};
+/* Un paiement, une vente ou une annulation enregistré (ici ou sur un autre téléphone) met tout de suite à jour la liste des SMS de rappel :
+   plus besoin de quitter l'application ou de revenir à l'accueil pour que le paiement soit pris en compte. */
+const SMS_COLS=['payments','sales','cancels','clients'];let smsT=0,smsAgain=false;
+function schedSms(){clearTimeout(smsT);smsT=setTimeout(()=>{if(asmsBusy){smsAgain=true;return}syncAutoSms()},1200)}
 async function init(){
   let user=null;
   try{DB=await claude.use('db');user=await claude.use('user')}catch(e){DB=null}
@@ -1029,7 +1034,7 @@ async function init(){
       DB.collection(c).onSnapshot(snap=>{
         S[c]=snap.docs.map(d=>({id:d.id,...d.data()}));
         if(!ready&&++n>=COLS.length)ready=true;
-        resolveNames();rerender();try{TRK.scan(c)}catch(e){}
+        resolveNames();rerender();try{TRK.scan(c)}catch(e){}try{if(ready&&SMS_COLS.includes(c))schedSms()}catch(e){}
       },e=>{if(!ready&&++n>=COLS.length){ready=true;rerender()}});
     });
     setTimeout(()=>{if(!ready){ready=true;rerender()}},2500);
@@ -1206,6 +1211,10 @@ function dash(from,to){
 
 /* ========= Entreprise et journal des opérations sensibles ========= */
 const comp=()=>S.settings.find(x=>x.id==='company')||{};
+/* 3 niveaux : 1 = agent simple, 2 = agent qui gère des factures, 3 = directeur (choisi par le directeur dans Plus > Accès des agents) */
+const lvlOf=id=>((S.settings.find(x=>x.id==='lvl_'+id)||{}).level===2)?2:1;
+const lvl=()=>ME.isAdmin?3:lvlOf(ME.id);
+const LVN={1:'Niveau 1 · Simple',2:'Niveau 2 · Factures'};
 async function logAct(type,detail){try{await put('logs',uid('l'),{t:new Date().toISOString(),type,detail,who:ME.isAdmin?'Dirigeant':'Employé'})}catch(e){}}
 
 /* ========= Écrans ========= */
@@ -1213,7 +1222,9 @@ const stPill=s=>({'soldée':'ok','en retard':'bad','en cours':'warn'}[s]||'');
 const dueTag=s=>({retard:['bad','En retard'],aujourdhui:['warn',"Aujourd'hui"],avenir:['','À venir'],payee:['ok','Payée']}[s]);
 function render(){
   const v=$('#view');if(!v)return;
-  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(tab==='stock'?'more':tab)));
+  const LV=lvl();if(LV===1&&['books','more','stock'].includes(tab))tab='home';
+  document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===(tab==='stock'?'more':tab));b.style.display=(LV===1&&(b.dataset.t==='books'||b.dataset.t==='more'))?'none':''});
+  const wh=$('#who');if(wh){const t=ME.isAdmin?'Dirigeant':'Agent · niveau '+LV;if(wh.dataset.t!==t){wh.dataset.t=t;wh.innerHTML='<span class="badge">'+t+'</span>'}}
   if(!ready){v.innerHTML='<div class="empty">Chargement des données…</div>';return}
   ({home:vHome,sales:vSales,books:vBooks,due:vDue,clients:vClients,more:vMore,stock:vStock})[tab](v);
   if(tab==='home'||tab==='due'){try{const h=cbCard();if(h)v.insertAdjacentHTML('afterbegin',h)}catch(e){}}
@@ -1236,6 +1247,7 @@ function chartHTML(byDay,from,to){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Encaissements par ${days<=62?'jour':'mois'}">${g}</svg>`;
 }
 function vHome(v){
+  const LV=lvl();if(LV===1&&PER.k!=='day')PER.k='day';
   const R=rangeOf(PER.k),d=dash(R.from,R.to),now=today();
   const D=dueList().filter(e=>ME.isAdmin||e.sale.agent===ME.id);
   const late=D.filter(e=>e.status==='retard'),tod=D.filter(e=>e.status==='aujourdhui'),soon=D.filter(e=>{const k=daysUntil(e.due,today());return k>=1&&k<=5});
@@ -1246,11 +1258,11 @@ function vHome(v){
   v.innerHTML=`
   <div class="sec" style="margin-top:12px"><h2>Tableau de bord</h2><span>${ME.isAdmin?'Toute l\'activité':'Mes ventes'}</span></div>
   ${TRK.homeCard()}
-  <div class="seg" id="pk">${chips.map(c=>`<button data-k="${c[0]}" aria-pressed="${PER.k===c[0]}">${c[1]}</button>`).join('')}</div>
+  <div class="seg" id="pk" ${LV===1?'style="display:none"':''}>${chips.map(c=>`<button data-k="${c[0]}" aria-pressed="${PER.k===c[0]}">${c[1]}</button>`).join('')}</div>
   <div class="dates" ${PER.k==='custom'?'':'hidden'}><div><label for="pf">Du</label><input id="pf" type="date" value="${R.from}"></div><div><label for="pt2">Au</label><input id="pt2" type="date" value="${R.to}"></div></div>
   <div class="kpis" style="margin-top:12px">
     <div class="kpi big"><span>Encaissé ${per}</span><b>${money(d.enc)}</b><small>Argent réellement reçu</small></div>
-    <div class="kpi"><span>Chiffre d'affaires</span><b>${money(d.ca)}</b><small>${d.nSales} vente${d.nSales>1?'s':''} (valeur vendue)</small></div>
+    ${LV>=2?`<div class="kpi"><span>Chiffre d'affaires</span><b>${money(d.ca)}</b><small>${d.nSales} vente${d.nSales>1?'s':''} (valeur vendue)</small></div>`:''}
     ${ME.isAdmin?`<div class="kpi"><span>Marge brute estimée</span><b>${money(d.marge)}</b><small>Prix de vente − prix d'achat</small></div>
     <div class="kpi"><span>Dépenses</span><b>${money(d.dep)}</b><small>Enregistrées sur la période</small></div>
     <div class="kpi ${d.result>=0?'good':'alert'}"><span>Résultat estimé</span><b>${money(d.result)}</b><small>Marge − dépenses</small></div>`:''}
@@ -1258,17 +1270,17 @@ function vHome(v){
     <div class="kpi ${late.length?'alert':''}"><span>En retard (${late.length})</span><b>${money(d.late)}</b><small>À relancer</small></div>
     ${ME.isAdmin?`<div class="kpi"><span>Valeur du stock</span><b>${money(d.stockVal)}</b><small>Au prix d'achat</small></div>`:''}
   </div>
-  <div class="sec"><h2>Encaissements</h2><span>${per}</span></div><div class="card">${chartHTML(d.byDay,R.from,R.to)}</div>
-  ${soon.length?`<div class="sec"><h2>Rappels à envoyer (5 jours)</h2><span>${soon.length}</span></div><div class="list">${soon.map(dueRow).join('')}</div>`:''}
+  ${LV===3?`<div class="sec"><h2>Encaissements</h2><span>${per}</span></div><div class="card">${chartHTML(d.byDay,R.from,R.to)}</div>`:''}
+  ${soon.length&&LV>=2?`<div class="sec"><h2>Rappels à envoyer (5 jours)</h2><span>${soon.length}</span></div><div class="list">${soon.map(dueRow).join('')}</div>`:''}
   <div class="sec"><h2>À encaisser aujourd'hui</h2><span>${tod.length}</span></div>
   <div class="list">${tod.length?tod.map(e=>dueRow(e)).join(''):'<div class="empty">Aucune échéance prévue aujourd\'hui.</div>'}</div>
-  <div class="sec"><h2>Retards à relancer</h2><span>${late.length}</span></div>
-  <div class="list">${late.length?late.slice(0,6).map(e=>dueRow(e)).join(''):'<div class="empty">Aucun retard.</div>'}</div>
-  ${emp.length?`<div class="sec"><h2>Résultats par employé</h2><span>${per}</span></div><div class="card scroll"><table class="tbl"><thead><tr><th>Employé</th><th class="n">Ventes</th><th class="n">Vendu</th><th class="n">Encaissé</th></tr></thead><tbody>${emp.map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.n}</td><td class="n">${money(x.t)}</td><td class="n">${money(x.p)}</td></tr>`).join('')}</tbody></table></div>`:''}
-  ${top.length?`<div class="sec"><h2>Produits les plus vendus</h2><span>${per}</span></div><div class="card scroll"><table class="tbl"><tbody>${top.map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.q} u.</td><td class="n">${money(x.t)}</td></tr>`).join('')}</tbody></table></div>`:''}
-  ${low.length?`<div class="sec"><h2>Stock bas</h2><span>${low.length}</span></div><div class="list">${low.map(p=>`<div class="row" data-prod="${p.id}"><div class="l"><b>${esc(p.name)}</b><small>Seuil ${p.alert||0}</small></div><div class="r"><span class="pill bad">${stockOf(p.id)} en stock</span></div></div>`).join('')}</div>`:''}
-  ${mode==='local'?'<p class="note">Mode téléphone : les données sont enregistrées dans cet appareil uniquement. Ouvrez le lien depuis votre compte Claude pour partager avec vos agents.</p>':''}
-  <button class="btn fab fab2" data-act="guided">Mode simple</button><button class="btn fab" data-act="newsale">+ Nouvelle vente</button>`;
+  ${LV>=2?`<div class="sec"><h2>Retards à relancer</h2><span>${late.length}</span></div>
+  <div class="list">${late.length?late.slice(0,6).map(e=>dueRow(e)).join(''):'<div class="empty">Aucun retard.</div>'}</div>`:''}
+  ${emp.length&&LV===3?`<div class="sec"><h2>Résultats par employé</h2><span>${per}</span></div><div class="card scroll"><table class="tbl"><thead><tr><th>Employé</th><th class="n">Ventes</th><th class="n">Vendu</th><th class="n">Encaissé</th></tr></thead><tbody>${emp.map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.n}</td><td class="n">${money(x.t)}</td><td class="n">${money(x.p)}</td></tr>`).join('')}</tbody></table></div>`:''}
+  ${top.length&&LV===3?`<div class="sec"><h2>Produits les plus vendus</h2><span>${per}</span></div><div class="card scroll"><table class="tbl"><tbody>${top.map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.q} u.</td><td class="n">${money(x.t)}</td></tr>`).join('')}</tbody></table></div>`:''}
+  ${low.length&&LV===3?`<div class="sec"><h2>Stock bas</h2><span>${low.length}</span></div><div class="list">${low.map(p=>`<div class="row" data-prod="${p.id}"><div class="l"><b>${esc(p.name)}</b><small>Seuil ${p.alert||0}</small></div><div class="r"><span class="pill bad">${stockOf(p.id)} en stock</span></div></div>`).join('')}</div>`:''}
+  ${mode==='local'&&LV===3?'<p class="note">Mode téléphone : les données sont enregistrées dans cet appareil uniquement. Ouvrez le lien depuis votre compte Claude pour partager avec vos agents.</p>':''}
+  ${lvl()===3?'<button class="btn fab fab2" data-act="guided">Mode simple</button>':''}<button class="btn fab" data-act="newsale">+ Nouvelle vente</button>`;
   v.querySelectorAll('#pk button').forEach(b=>b.onclick=()=>{PER.k=b.dataset.k;if(PER.k==='custom'&&!PER.from){const r=rangeOf('month');PER.from=r.from;PER.to=r.to}render()});
   const pf=$('#pf',v),pt=$('#pt2',v);
   if(pf){pf.onchange=()=>{PER.from=pf.value||PER.from;render()};pt.onchange=()=>{PER.to=pt.value||PER.to;render()}}
@@ -1291,7 +1303,9 @@ function dueActs(e){
   const chan={tel:'appel',sms:'SMS',wa:'WhatsApp',copy:'contact'};
   if(!ph)return '<div class="acts">'+rt+hb+'</div><p class="note" style="margin:6px 0 0">Aucun numéro valide pour ce client : ajoutez-le sur sa fiche pour pouvoir l\'appeler ou lui écrire.</p>';
   const state=d<0?'En retard de '+(-d)+' jour(s)':d===0?"Paiement prévu aujourd'hui":d<=5?'Rappel à envoyer : dans '+d+' jour(s)':'';
-  return `<div class="acts"><a href="tel:+${ph}" ${window.SAP_STANDALONE?'':'target="_blank" rel="noopener"'} data-rem="${k}|tel">Appeler</a><a href="sms:+${ph}?body=${txt}" ${window.SAP_STANDALONE?'':'target="_blank" rel="noopener"'} data-rem="${k}|sms">SMS</a><button type="button" class="wa" data-wasend="${k}">WhatsApp</button>${rt}${hb}<button type="button" data-cb="${e.sale.id}|${e.n}">⏰ Rappeler plus tard</button></div>${rm?`<p class="note" style="margin:0">Rappel envoyé le ${fdate(rm.at)} (${chan[rm.channel]||rm.channel})</p>`:(state?`<p class="note" style="margin:0">${state}</p>`:'')}`;
+  const aTel=`<a href="tel:+${ph}" ${window.SAP_STANDALONE?'':'target="_blank" rel="noopener"'} data-rem="${k}|tel">Appeler</a>`,aSms=`<a href="sms:+${ph}?body=${txt}" ${window.SAP_STANDALONE?'':'target="_blank" rel="noopener"'} data-rem="${k}|sms">SMS</a>`,bWa=`<button type="button" class="wa" data-wasend="${k}">WhatsApp</button>`,bCb=`<button type="button" data-cb="${e.sale.id}|${e.n}">⏰ Rappeler plus tard</button>`;
+  const acts=lvl()===3?`<div class="acts">${aTel}${aSms}${bWa}${rt}${hb}${bCb}</div>`:`<div class="acts">${hb}${bWa}${aTel}</div><details class="more"><summary>⋯ Autres actions</summary><div class="acts">${aSms}${rt}${bCb}</div></details>`;
+  return `${acts}${rm?`<p class="note" style="margin:0">Rappel envoyé le ${fdate(rm.at)} (${chan[rm.channel]||rm.channel})</p>`:(state?`<p class="note" style="margin:0">${state}</p>`:'')}`;
 }
 const cbDocs=()=>S.reminders.filter(x=>x.kind==='cb'&&!x.done&&(ME.isAdmin||x.by===ME.id)).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 const cbWhen=iso=>{const d=new Date(iso);return fdate(iso.slice(0,10)===d.toISOString().slice(0,10)?localDay(d):localDay(d))+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
@@ -1393,9 +1407,9 @@ function vSales(v){
   const A=allSales(true).filter(x=>!query||(ref(x.s)+' '+x.s.number+(x.c?x.c.name:'')+(x.s.seller||'')).toLowerCase().includes(query.toLowerCase()));
   v.innerHTML=`<div class="sec"><h2>Ventes</h2><span>${A.length}</span></div>
   <input class="search" id="q" type="search" placeholder="Client, vendeur ou facture (ex. F5P8)" value="${esc(query)}">
-  <button class="btn sec2" data-act="guided" style="margin:10px 0 4px">Vente guidée (photos et voix)</button>
+  ${lvl()===3?'<button class="btn sec2" data-act="guided" style="margin:10px 0 4px">Vente guidée (photos et voix)</button>':''}
   <div class="list">${A.length?A.map(x=>`<div class="row" data-sale="${x.s.id}"><div class="l"><b>${esc(x.c?x.c.name:'Client')}</b><small>${esc(ref(x.s))} · ${fdate(x.s.date)} · ${trLabel(x.s)}</small><small>Vendeur : ${esc(sellerOf(x.s))}</small></div><div class="r"><b>${money(x.s.total)}</b><span class="pill ${x.cancelled?'bad':stPill(x.st.status)}">${x.cancelled?'Annulée':x.st.status==='soldée'?'Soldée':x.st.status==='en retard'?'Retard':'Reste '+money(x.st.balance)}</span></div></div>`).join(''):'<div class="empty">Aucune vente pour le moment. Touchez « Nouvelle vente » pour enregistrer la première.</div>'}</div>
-  <button class="btn fab fab2" data-act="guided">Mode simple</button><button class="btn fab" data-act="newsale">+ Nouvelle vente</button>`;
+  ${lvl()===3?'<button class="btn fab fab2" data-act="guided">Mode simple</button>':''}<button class="btn fab" data-act="newsale">+ Nouvelle vente</button>`;
   bindSearch(v);bindRows(v);
 }
 function openDuePay(sid,n){
@@ -2951,11 +2965,25 @@ function openWaPick(){
   const cur=waPkg();
   sheet('WhatsApp utilisé',`<p class="note" style="margin-top:0">Choisissez l'application WhatsApp qui reçoit les factures et rappels sur ce téléphone (application Android).</p><div class="seg" id="wpk" style="flex-direction:column;gap:8px"><button data-v="" aria-pressed="${cur===''}">Automatique</button><button data-v="biz" aria-pressed="${cur==='biz'}">WhatsApp Business</button><button data-v="wa" aria-pressed="${cur==='wa'}">WhatsApp normal</button></div><p class="note">Si le client n'a pas WhatsApp, WhatsApp le dira : utilisez alors le bouton SMS.</p>`,(el,o)=>{el.querySelectorAll('#wpk button').forEach(b=>b.onclick=()=>{try{localStorage.setItem('sap_wa_pkg',b.dataset.v)}catch(e){}el.querySelectorAll('#wpk button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));toast('Enregistré')})});
 }
+/* Numéro qui ne semble pas être sur WhatsApp : on propose le message SMS (ou on force WhatsApp si la vérification se trompe). */
+function noWaSheet(b64,name,o,ph){
+  sheet('Pas sur WhatsApp ?',`<p class="note" style="margin-top:0">Le numéro <b>+${esc(ph)}</b>${o.name?' ('+esc(o.name)+')':''} ne semble pas être sur WhatsApp.</p>
+    <button class="btn" id="nwsms">Envoyer le message par SMS</button>
+    <div style="height:8px"></div><button class="btn sec2" id="nwwa">Essayer quand même avec WhatsApp</button>
+    <p class="note">Si le client a bien WhatsApp, touchez « Essayer quand même ». Sinon, le SMS contient le même message.</p>`,(el,sh)=>{
+    $('#nwsms',el).onclick=()=>{const body=String(o.text||o.title||'SenAfterPay').slice(0,600);sh.close();location.href='sms:+'+ph+'?body='+encodeURIComponent(body)};
+    $('#nwwa',el).onclick=async()=>{sh.close();try{await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg(),force:true})}catch(e){toast('WhatsApp impossible : '+String((e&&e.message)||e).slice(0,80))}};
+  });
+}
 async function deliverImage(blob,name,o){
   o=o||{};const ph=o.phone||'';
   initSapn();
   if(SAPN){
-    if(ph){try{const r=await SAPN.shareImage({data:await blobB64(blob),name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg()});return r&&r.mode==='chat'?'chat':'whatsapp'}catch(e){}}
+    if(ph){try{
+      const b64=await blobB64(blob);toast('Vérification du numéro WhatsApp…');
+      const r=await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg()});
+      if(r&&r.mode==='nowa'){noWaSheet(b64,name,o,ph);return'cancel'}
+      return r&&r.mode==='chat'?'chat':'whatsapp'}catch(e){}}
     try{await SAPN.saveImage({data:await blobB64(blob),name});return'gallery'}catch(e){window.__imgErr='Enregistrement refusé : '+String((e&&e.message)||e)}
   }
   const file=new File([blob],name,{type:'image/png'});
@@ -3043,7 +3071,7 @@ async function syncAutoSms(){
     }
     if(st.on)await SAPN.smsConfigure({on:true,hour:st.hour,items:smsItems()});
   }catch(e){}
-  asmsBusy=false;
+  asmsBusy=false;if(smsAgain){smsAgain=false;schedSms()}
 }
 setTimeout(syncAutoSms,9000);setInterval(syncAutoSms,600000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(syncAutoSms,1500)});
@@ -3326,7 +3354,7 @@ document.addEventListener('click',e=>{
 const SIMPLE_KEY='sap_simple',SELLER_KEY='sap_seller_fixed';
 const lsg=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const lss=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
-const isSimple=()=>lsg(SIMPLE_KEY)==='1';
+const isSimple=()=>lvl()===1||lsg(SIMPLE_KEY)==='1';
 (function(){const s=document.createElement('style');s.textContent=`
 .fab2{right:calc(max(16px,env(safe-area-inset-right,0px)) + 190px);background:var(--card,#fff);color:var(--ink,#14307f);border:2px solid var(--gold)}
 .th{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;margin-right:12px;background:var(--accent-soft)}
@@ -3455,7 +3483,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='18-11 · v50';
+const APP_VER='02-12 · v52';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3700,14 +3728,15 @@ async function openAccess(){
   if(!u||!u.list){setBody(o,'<p class="note" style="margin-top:0">Cet écran est disponible dans l\'application installée sur votre propre adresse.</p>');return}
   async function draw(){
     let L=[];try{L=await u.list()}catch(e){}
-    setBody(o,`<p class="note" style="margin-top:0">Un compte désactivé perd tout accès immédiatement. Ses ventes et ses paiements restent à son nom. Pour ajouter un agent : Supabase > Authentication > Users > Add user.</p>
+    setBody(o,`<p class="note" style="margin-top:0"><b>Niveau 1</b> : agent simple (vente guidée, échéances, clients). <b>Niveau 2</b> : agent qui gère aussi des factures (onglet Factures et menu Plus). Un compte désactivé perd tout accès immédiatement. Ses ventes et ses paiements restent à son nom. Pour ajouter un agent : Supabase > Authentication > Users > Add user.</p>
     ${L.map(x=>`<div class="vrow"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(x.name||'Sans nom')}</b><span class="pill ${x.active===false?'bad':'ok'}">${x.active===false?'Désactivé':(x.role==='admin'?'Directeur':'Actif')}</span></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="n_${x.id}" value="${esc(x.name)}" aria-label="Nom" style="flex:1;min-width:0"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="z_${x.id}" value="${esc(x.zone||'')}" placeholder="Zone ou ville (ex. Pikine)" aria-label="Zone" style="flex:1;min-width:0"><button type="button" class="btn sm sec2" data-sv="${x.id}">Enregistrer</button></div>
-      ${x.role==='admin'?'':`<button type="button" class="btn sm ${x.active===false?'':'danger'}" style="margin-top:8px" data-tg="${x.id}">${x.active===false?'Réactiver le compte':'Désactiver le compte'}</button>`}</div>`).join('')||'<div class="empty">Aucun compte.</div>'}
+      ${x.role==='admin'?'':`<div class="seg" style="margin-top:8px"><button type="button" data-lv="${x.id}|1" aria-pressed="${lvlOf(x.id)===1}">Niveau 1 · Simple</button><button type="button" data-lv="${x.id}|2" aria-pressed="${lvlOf(x.id)===2}">Niveau 2 · Factures</button></div><button type="button" class="btn sm ${x.active===false?'':'danger'}" style="margin-top:8px" data-tg="${x.id}">${x.active===false?'Réactiver le compte':'Désactiver le compte'}</button>`}</div>`).join('')||'<div class="empty">Aucun compte.</div>'}
     <p class="note" id="aerr" style="color:var(--bad)"></p>`);
     const run=async(fn)=>{try{await fn();draw()}catch(e){$('#aerr',o.el).textContent='Refusé : '+(e&&e.message||'erreur')}};
     o.el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>run(()=>u.update(b.dataset.sv,{name:(document.getElementById('n_'+b.dataset.sv)||{}).value||'',zone:(document.getElementById('z_'+b.dataset.sv)||{}).value||''}).then(loadProf)));
+    o.el.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>run(async()=>{const[id,n]=b.dataset.lv.split('|');await put('settings','lvl_'+id,{level:Number(n),at:new Date().toISOString(),by:ME.id||''})}));
     o.el.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>run(()=>{const x=L.find(q=>q.id===b.dataset.tg);return u.update(x.id,{active:x.active===false}).then(loadProf)}));
   }
   draw();
