@@ -129,6 +129,7 @@ label{display:block;font-size:12px;font-weight:600;color:var(--mute);margin:12px
   <button role="tab" data-t="books"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Factures</button>
   <button role="tab" data-t="due"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Échéances</button>
   <button role="tab" data-t="clients"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Clients</button>
+ <button role="tab" data-t="stock" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg>Stock</button>
   <button role="tab" data-t="rewards" style="display:none"><svg viewBox="0 0 24 24"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>Récompenses</button>
   <button role="tab" data-t="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Plus</button>
 </nav>
@@ -1225,8 +1226,8 @@ const stPill=s=>({'soldée':'ok','en retard':'bad','en cours':'warn'}[s]||'');
 const dueTag=s=>({retard:['bad','En retard'],aujourdhui:['warn',"Aujourd'hui"],avenir:['','À venir'],payee:['ok','Payée']}[s]);
 function render(){
   const v=$('#view');if(!v)return;
-  const LV=lvl();if(LV===1&&['books','more','stock','clients'].includes(tab))tab='home';if(LV!==1&&tab==='rewards')tab='home';
-  document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===(tab==='stock'?'more':tab));b.style.display=(LV===1?(b.dataset.t==='books'||b.dataset.t==='more'||b.dataset.t==='clients'):b.dataset.t==='rewards')?'none':''});
+  const LV=lvl();if(LV===1&&['books','more','clients'].includes(tab))tab='home';if(LV!==1&&tab==='rewards')tab='home';
+  document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===(LV!==1&&tab==='stock'?'more':tab));b.style.display=(LV===1?(b.dataset.t==='books'||b.dataset.t==='more'||b.dataset.t==='clients'):(b.dataset.t==='rewards'||b.dataset.t==='stock'))?'none':''});
   const wh=$('#who');if(wh){const t=ME.isAdmin?'Dirigeant':'Agent · niveau '+LV;if(wh.dataset.t!==t){wh.dataset.t=t;wh.innerHTML='<span class="badge">'+t+'</span>'}}
   if(!ready){v.innerHTML='<div class="empty">Chargement des données…</div>';return}
   ({home:vHome,sales:vSales,books:vBooks,due:vDue,clients:vClients,more:vMore,stock:vStock,rewards:vRewards})[tab](v);
@@ -1407,11 +1408,12 @@ function dueRow(e,showDate){
   return `<div class="dc"><div class="row" data-sale="${e.sale.id}"><div class="l"><b>${esc(cl?cl.name:'Client')}</b><small>${esc(ref(e.sale))} · tranche ${e.n}/${e.sale.schedule.length}${showDate===false?'':' · '+fdate(e.due)}</small><small>${cl&&cl.phone?esc(phoneShow(cl.phone))+' · ':''}Vendeur : ${esc(sellerOf(e.sale))}</small></div><div class="r"><b>${money(e.balance)}</b>${showDate===false?'':`<span class="pill ${c}">${l}</span>`}</div></div>${acts}</div>`;
 }
 function vSales(v){
-  const A=allSales(true).filter(x=>!query||(ref(x.s)+' '+x.s.number+(x.c?x.c.name:'')+(x.s.seller||'')).toLowerCase().includes(query.toLowerCase()));
+  const LVs=lvl(),mine=x=>LVs===3||x.s.agent===ME.id||(LVs===2&&(chiefOfAgent(x.s.agent)===ME.id||ow(x.s)===ME.id));
+  const A=allSales(true).filter(mine).filter(x=>!query||(ref(x.s)+' '+x.s.number+(x.c?x.c.name:'')+(x.s.seller||'')).toLowerCase().includes(query.toLowerCase()));
   v.innerHTML=`<div class="sec"><h2>Ventes</h2><span>${A.length}</span></div>
   <input class="search" id="q" type="search" placeholder="Client, vendeur ou facture (ex. F5P8)" value="${esc(query)}">
   ${lvl()===3?'<button class="btn sec2" data-act="guided" style="margin:10px 0 4px">Vente guidée (photos et voix)</button>':''}
-  <div class="list">${A.length?A.map(x=>`<div class="row" data-sale="${x.s.id}"><div class="l"><b>${esc(x.c?x.c.name:'Client')}</b><small>${esc(ref(x.s))} · ${fdate(x.s.date)} · ${trLabel(x.s)}</small><small>Vendeur : ${esc(sellerOf(x.s))}</small></div><div class="r"><b>${money(x.s.total)}</b><span class="pill ${x.cancelled?'bad':stPill(x.st.status)}">${x.cancelled?'Annulée':x.st.status==='soldée'?'Soldée':x.st.status==='en retard'?'Retard':'Reste '+money(x.st.balance)}</span></div></div>`).join(''):'<div class="empty">Aucune vente pour le moment. Touchez « Nouvelle vente » pour enregistrer la première.</div>'}</div>
+  <div class="list">${A.length?A.map(x=>`<div class="row" data-sale="${x.s.id}"><div class="l"><b>${esc(x.c?x.c.name:'Client')}</b><small>${esc(ref(x.s))} · ${fdate(x.s.date)} · ${trLabel(x.s)}</small><small>Vendeur : ${esc(sellerOf(x.s))}${LVs>=2&&x.s.agent&&x.s.agent!==ME.id&&!x.s.byAdmin?' · agent : '+esc(ownerName(x.s.agent)):''}</small></div><div class="r"><b>${money(x.s.total)}</b><span class="pill ${x.cancelled?'bad':stPill(x.st.status)}">${x.cancelled?'Annulée':x.st.status==='soldée'?'Soldée':x.st.status==='en retard'?'Retard':'Reste '+money(x.st.balance)}</span></div></div>`).join(''):'<div class="empty">Aucune vente pour le moment. Touchez « Nouvelle vente » pour enregistrer la première.</div>'}</div>
   ${lvl()===3?'<button class="btn fab fab2" data-act="guided">Mode simple</button>':''}<button class="btn fab" data-act="newsale">+ Nouvelle vente</button>`;
   bindSearch(v);bindRows(v);
 }
@@ -1521,7 +1523,7 @@ function vClients(v){
 }
 function vStock(v){
   const L=S.products.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  v.innerHTML=`<button class="btn line sm" data-act="back" style="margin-top:12px">‹ Plus</button><div class="sec"><h2>Produits et stock</h2><span>${L.length}</span></div>
+  v.innerHTML=`${lvl()===1?'':'<button class="btn line sm" data-act="back" style="margin-top:12px">‹ Plus</button>'}<div class="sec" ${lvl()===1?'style="margin-top:12px"':''}><h2>Produits et stock</h2><span>${L.length}</span></div>
   <div class="list">${L.length?L.map(p=>{const q=stockOf(p.id),low=q<=(p.alert||0);return `<div class="row" data-prod="${p.id}"><div style="display:flex;align-items:center;min-width:0">${thumb(p)}<div class="l"><b>${esc(p.name)}</b><small>Comptant ${money(p.price)}${p.creditPrice&&p.creditPrice!==p.price?' · Crédit '+money(p.creditPrice):''}</small></div></div><div class="r"><b>${q}</b><span class="pill ${low?'bad':'ok'}">${low?'Stock bas':'En stock'}</span></div></div>`}).join(''):`<div class="empty">${ME.isAdmin?'Aucun produit. Ajoutez votre catalogue pour pouvoir vendre.':'Le dirigeant n\'a pas encore ajouté de produits.'}</div>`}</div>
   ${ME.isAdmin?'<button class="btn fab" data-act="newprod">+ Produit</button>':''}`;
   bindRows(v);
@@ -2250,20 +2252,21 @@ function homeCard(){
   const on=active();return`<div class="card tk-home" onclick="TRK_OPEN('work')" style="margin-top:10px;cursor:pointer"><div style="display:flex;justify-content:space-between;align-items:center"><div><b>Mon travail</b><div class="note" style="margin:2px 0 0">${on?'Suivi en cours depuis '+hm(rec.start):'Touchez pour commencer le travail'}</div></div><span class="tk-pill" style="background:${on?'#1b7f4b':'#6b7280'}">${on?'En service':'Arrêté'}</span></div></div>`;
 }
 window.TRK_OPEN=k=>k==='dir'?openTracking():openWork();
-let lastAsk=0;
+function lockEl(){return document.getElementById('mtlock')}
 function ask(){
-  if(ME.isAdmin||!ME.id||active())return;
+  const L=lockEl();
+  if(ME.isAdmin||!ME.id||active()){if(L)L.remove();return}
   const c=cfg(),d=new Date();
-  if(!inHours(d.getTime(),c)||d.getDay()===c.rest)return;
-  if(rec&&rec.day===today()&&rec.state==='ended')return;
-  if(Date.now()-lastAsk<20*60000)return;
-  lastAsk=Date.now();
-  sheet('C\'est l\'heure de travail','<p style="margin-top:0">Activez <b>Mon travail</b> avant de continuer à utiliser l\'application.</p><button class="btn" id="mtgo">Commencer mon travail</button><div style="height:8px"></div><button class="btn line" id="mtlater">Plus tard</button>',(el,o)=>{
-    $('#mtgo',el).onclick=async()=>{const b=$('#mtgo',el);b.disabled=true;let ok=false;try{ok=await start()}catch(e){}if(ok){o.close();toast('Travail commencé')}else{b.disabled=false}};
-    $('#mtlater',el).onclick=()=>o.close();
-  });
+  if(!inHours(d.getTime(),c)||d.getDay()===c.rest||(rec&&rec.day===today()&&rec.state==='ended')){if(L)L.remove();return}
+  if(L)return;
+  const o=document.createElement('div');o.id='mtlock';
+  o.style.cssText='position:fixed;inset:0;z-index:9999;background:#14307f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;font-family:inherit';
+  o.innerHTML='<div style="font-size:26px;font-weight:800;margin-bottom:10px">C\'est l\'heure de travail</div><p style="max-width:320px;margin:0 0 22px;font-size:17px">Touchez « Commencer mon travail » pour continuer à utiliser l\'application.</p><button id="mtgo" style="padding:16px 26px;border:0;border-radius:14px;background:#f2b84b;color:#14307f;font-size:18px;font-weight:800">Commencer mon travail</button><p id="mtmsg" style="max-width:320px;margin:16px 0 0;font-size:14px;opacity:.9"></p>';
+  document.body.appendChild(o);
+  o.querySelector('#mtgo').onclick=async()=>{const b=o.querySelector('#mtgo'),m=o.querySelector('#mtmsg');b.disabled=true;m.textContent='Démarrage du suivi…';let ok=false;try{ok=await start()}catch(e){m.textContent='Impossible : '+String((e&&e.message)||e).slice(0,100)}
+    if(ok){o.remove();toast('Travail commencé')}else{b.disabled=false;if(!m.textContent||m.textContent==='Démarrage du suivi…')m.textContent='Le suivi n\'a pas démarré. Vérifiez que le GPS est activé et que l\'application a le droit d\'utiliser la position, puis réessayez.'}};
 }
-function init(){loadLocal();if(rec&&rec.state==='active')resume();setTimeout(ask,3500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(ask,1500)})}
+function init(){loadLocal();if(rec&&rec.state==='active')resume();setTimeout(ask,3500);setInterval(ask,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(ask,1000)})}
 return{init,ask,openWork,openTracking,onPut,scan,homeCard,start,end,visit,active,get rec(){return rec}};
 })();
 function vMore(v){
@@ -3067,7 +3070,7 @@ function smsItems(){
   const t=today(),out=[],lim=localDay(new Date(Date.now()+40*864e5));
   dueList().forEach(e=>{
     const ph=phoneIntl(e.client&&e.client.phone);if(!ph)return;
-    const d=daysUntil(e.due,t);if(d<0)return;
+    const d=daysUntil(e.due,t);if(d<0||d>6)return;
     const key=e.sale.id+'_'+e.n;
     if(S.reminders.some(x=>x.id===key||x.id===key+'s'))return;
     let date=t;if(d>5){const[y,m,dd]=e.due.split('-').map(Number);date=localDay(new Date(y,m-1,dd-5))}
@@ -3501,7 +3504,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='02-12 · v54';
+const APP_VER='02-12 · v55';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3708,7 +3711,7 @@ function openGuided(){
         try{slot=await takePage(bk?bk.num:null,bk?bk.chief:g.seller,sid,tel,bk?bk.owner:(ME.id||''))}catch(e){console.warn('takePage',e);ge.textContent=whyFail(e);btn.disabled=false;return}
         const date=g.date||today(),u=unit(),lines=[{productId:p.id,name:p.name,qty:g.qty,price:u,listPrice:cat()}];
         if(u!==cat())await logAct('Prix modifié','F'+slot.f+'P'+slot.p+' · '+p.name+' : '+fmtN(cat())+' → '+fmtN(u));
-        await put('sales',sid,{number:num_,date,clientId:g.client.id,agent:ME.id,byAdmin:ME.isAdmin,fnum:slot.f,page:slot.p,owner:slot.o,seller:g.seller,lines,total:t,type:g.type,deposit:g.type==='credit'?g.dep:0,months:sch.length||0,schedule:sch,created:new Date().toISOString(),guided:true,...(g.pos?{lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc}:{})});
+        await put('sales',sid,{number:num_,date,clientId:g.client.id,agent:ME.id,byAdmin:ME.isAdmin,fnum:slot.f,page:slot.p,owner:slot.o,seller:g.seller,lines,total:t,type:g.type,deposit:g.type==='credit'?g.dep:0,months:sch.length||0,schedule:sch,created:new Date().toISOString(),guided:true,soldBy:ME.id||'',soldByName:ME.name||g.seller||'',chiefId:chiefOfAgent(ME.id)||'',...(g.pos?{lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc}:{})});
         if(g.pos){const cc=byId(S.clients,g.client.id);if(cc&&cc.lat==null){try{await put('clients',cc.id,{...cc,lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc,geoAt:new Date().toISOString(),geo:geoUrl(g.pos)})}catch(e){}}}
         if(payNow>0)await put('payments',uid('y'),{number:nextNumber('R'),saleId:sid,clientId:g.client.id,amount:payNow,kind:g.type==='credit'?'acompte':'comptant',method:g.method,ref:'',collector:ME.isAdmin?DIRECT:g.seller,date,time:new Date().toISOString(),agent:ME.id,byAdmin:ME.isAdmin});
         await put('moves',uid('m'),{productId:p.id,qty:-g.qty,type:'vente',date,note:num_,agent:ME.id});
