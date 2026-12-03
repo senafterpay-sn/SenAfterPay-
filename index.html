@@ -1242,7 +1242,7 @@ function render(){
   const wh=$('#who');if(wh){const t=ME.isAdmin?'Dirigeant':(LV===2?'Chef de facture':'Agent simple');if(wh.dataset.t!==t){wh.dataset.t=t;wh.innerHTML='<span class="badge">'+t+'</span>'}}
   if(!ready){v.innerHTML='<div class="empty">Chargement des données…</div>';return}
   ({home:vHome,sales:vSales,books:vBooks,due:vDue,clients:vClients,more:vMore,stock:vStock,rewards:vRewards,rank:vRank})[tab](v);
-  if(tab==='home'||tab==='due'){try{const h=cbCard();if(h)v.insertAdjacentHTML('afterbegin',h)}catch(e){}}
+  if(tab==='home'||tab==='due'){try{const h=cbCard();if(h)v.insertAdjacentHTML('afterbegin',h)}catch(e){}if(tab==='home'){try{const h=invCard();if(h){v.insertAdjacentHTML('afterbegin',h);bindInv(v)}}catch(e){}}}
 }
 const nk=n=>n>=1e6?(n/1e6).toFixed(n%1e6?1:0).replace('.',',')+' M':n>=1000?Math.round(n/1000)+' k':String(Math.round(n));
 function chartHTML(byDay,from,to){
@@ -3000,13 +3000,21 @@ function openWaPick(){
   sheet('WhatsApp utilisé',`<p class="note" style="margin-top:0">Choisissez l'application WhatsApp qui reçoit les factures et rappels sur ce téléphone (application Android).</p><div class="seg" id="wpk" style="flex-direction:column;gap:8px"><button data-v="" aria-pressed="${cur===''}">Automatique</button><button data-v="biz" aria-pressed="${cur==='biz'}">WhatsApp Business</button><button data-v="wa" aria-pressed="${cur==='wa'}">WhatsApp normal</button></div><p class="note">Si le client n'a pas WhatsApp, WhatsApp le dira : utilisez alors le bouton SMS.</p>`,(el,o)=>{el.querySelectorAll('#wpk button').forEach(b=>b.onclick=()=>{try{localStorage.setItem('sap_wa_pkg',b.dataset.v)}catch(e){}el.querySelectorAll('#wpk button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));toast('Enregistré')})});
 }
 /* Numéro qui ne semble pas être sur WhatsApp : on propose le message SMS (ou on force WhatsApp si la vérification se trompe). */
+/* Boîte des factures : l'agent simple ne les envoie pas aux clients ; le chef de facture et le directeur les reçoivent ici et les envoient. */
+const invDocs=()=>S.reminders.filter(x=>x.kind==='inv'&&x.status==='pending'&&(ME.isAdmin||(lvl()===2&&x.chiefId===ME.id))).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+async function invDone(sid){const x=S.reminders.find(z=>z.id==='inv_'+sid);if(x&&x.status==='pending'&&lvl()>=2){try{await put('reminders',x.id,{...x,status:'sent',sentAt:new Date().toISOString(),sentBy:ME.id||''});rerender()}catch(e){}}}
+function invCard(){
+  if(lvl()<2)return '';const L=invDocs();if(!L.length)return '';
+  return `<div class="card" id="invbox" style="margin:10px 0;border:1.5px solid var(--gold)"><b>📨 Factures à envoyer aux clients (${L.length})</b><div class="list" style="margin-top:6px">${L.map(x=>{const sl=byId(S.sales,x.saleId),c=sl&&byId(S.clients,sl.clientId);
+    return `<div class="row" data-inv="${esc(x.saleId)}" style="align-items:center"><div class="l"><b>${esc(sl?ref(sl):'Facture')} · ${esc(c?c.name:'Client')}</b><small>Saisie par ${esc(x.agentName||ownerName(x.agent))} · ${cbWhen(x.at)}</small></div><span style="color:var(--mute)">›</span></div>`}).join('')}</div></div>`;
+}
+function bindInv(v){v.querySelectorAll('[data-inv]').forEach(r=>r.onclick=()=>openInvoice(r.dataset.inv))}
 function noWaSheet(b64,name,o,ph){
-  sheet('Pas sur WhatsApp ?',`<p class="note" style="margin-top:0">Le numéro <b>+${esc(ph)}</b>${o.name?' ('+esc(o.name)+')':''} ne semble pas être sur WhatsApp.</p>
+  sheet('Pas de WhatsApp',`<div class="card" style="border:1.5px solid var(--bad)"><b>Ce numéro n'a pas de WhatsApp</b><p class="note" style="margin:4px 0 0">+${esc(ph)}${o.name?' · '+esc(o.name):''}</p></div><div style="height:10px"></div>
     <button class="btn" id="nwsms">Envoyer le message par SMS</button>
-    <div style="height:8px"></div><button class="btn sec2" id="nwwa">Essayer quand même avec WhatsApp</button>
-    <p class="note">Si le client a bien WhatsApp, touchez « Essayer quand même ». Sinon, le SMS contient le même message.</p>`,(el,sh)=>{
+    ${ME.isAdmin?'<div style="height:8px"></div><button class="btn sec2" id="nwwa">Essayer quand même avec WhatsApp</button><p class="note">Si le client a bien WhatsApp, touchez « Essayer quand même ». Sinon, le SMS contient le même message.</p>':'<p class="note">Le SMS contient le même message.</p>'}`,(el,sh)=>{
     $('#nwsms',el).onclick=()=>{const body=String(o.text||o.title||'SenAfterPay').slice(0,600);sh.close();location.href='sms:+'+ph+'?body='+encodeURIComponent(body)};
-    $('#nwwa',el).onclick=async()=>{sh.close();try{await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg(),force:true})}catch(e){toast('WhatsApp impossible : '+String((e&&e.message)||e).slice(0,80))}};
+    if($('#nwwa',el))$('#nwwa',el).onclick=async()=>{sh.close();try{await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg(),force:true})}catch(e){toast('WhatsApp impossible : '+String((e&&e.message)||e).slice(0,80))}};
   });
 }
 async function deliverImage(blob,name,o){
@@ -3035,6 +3043,7 @@ async function sendInvoiceImage(el,s,c,st){
     let blob;try{blob=await invoiceImage(tmp.querySelector('.fx'))}finally{tmp.remove()}
     const r=await deliverImage(blob,name,{phone:ph,name:c&&c.name,text:invoiceText(s,c,st),title:'Facture '+ref(s)});
     if(deliverMsg[r])toast((ph?'':'Pas de numéro WhatsApp · ')+deliverMsg[r]);
+    if(['chat','whatsapp','shared'].includes(r))invDone(s.id);
   }catch(e){toast('Image impossible à créer sur ce téléphone')}
 }
 /* Image de rappel : photo du produit, montant et date en gros, pour les clients qui ne savent pas lire */
@@ -3173,7 +3182,7 @@ function openWaQueue(){
     draw();
   });
 }
-function openInvoice(sid){
+function openInvoice(sid){if(lvl()===1){toast('La facture est envoyée au client par le chef de facture ou le directeur');return}
   const s=byId(S.sales,sid),c=byId(S.clients,s.clientId),st=saleState(s,pays(),today());
   const doc=()=>docHTML('Facture '+ref(s),invoiceHTML(s,c,st));
   const bk=s.fnum?(bookOf(s.fnum,ow(s))||{}):null;
@@ -3191,7 +3200,7 @@ function openInvoice(sid){
     $('#psms',el).onclick=()=>{const ph=phoneIntl(c&&c.phone);if(!ph){toast('Ce client n\'a pas de numéro');return}
       const nx=(st.sched||[]).find(e=>e.balance>0);
       const body='SenAfterPay · Facture '+ref(s)+' : '+money(s.total)+'.'+(st.balance>0?' Reste '+money(st.balance)+(nx?', prochain paiement '+money(nx.balance)+' le '+fdate(nx.due):''):' Payé en totalité.')+' Merci !';
-      location.href='sms:+'+ph+'?body='+encodeURIComponent(body)};
+      invDone(s.id);location.href='sms:+'+ph+'?body='+encodeURIComponent(body)};
     $('#pgal',el).onclick=async()=>{
       try{toast('Création de l\'image…');
         const tmp=document.createElement('div');tmp.style.cssText='position:fixed;left:-10000px;top:0;width:800px;background:#fff';tmp.innerHTML=invoiceHTML(s,c,st);document.body.appendChild(tmp);
@@ -3517,7 +3526,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='03-12 · v58';
+const APP_VER='03-12 · v59';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3559,7 +3568,7 @@ function openGuided(){
   const cat=()=>{const p=prod();return p?(g.type==='credit'?(p.creditPrice||p.price):p.price):0};
   const unit=()=>g.price||cat();
   const total=()=>unit()*g.qty;
-  const flow=()=>['phone'].concat(g.newPhone&&!g.client?['name']:[]).concat(lvl()===1?['product','qty','type']:['product','qty','type','price']).concat(g.type==='credit'?['months','deposit']:[]).concat((g.type==='credit'?g.dep>0:g.type==='cash')?['method']:[]).concat(['recap']);
+  const flow=()=>['phone'].concat(g.newPhone&&!g.client?['name']:[]).concat(['product','qty','type','price']).concat(g.type==='credit'?['months','deposit']:[]).concat((g.type==='credit'?g.dep>0:g.type==='cash')?['method']:[]).concat(['recap']);
   const voiceMap={seller:'seller',name:'name',price:'price',phone:'phone',product:'product',qty:'qty',type:'type',months:'months',deposit:'deposit',method:'method',recap:'recap',done:'done'};
   const voiceHint=()=>{const k=voiceMap[g.step];return ME.isAdmin&&k&&!voiceDoc(k)?'<button type="button" class="gd-no" id="gvo" style="border-color:var(--gold);color:var(--ink)">Dirigeant : enregistrer ta voix pour cette étape</button>':''};
   const shell=(inner,opts={})=>{
@@ -3653,7 +3662,7 @@ function openGuided(){
     }else if(st==='price'){
       const c=cat();
       shell(`<div class="gd-sub">Prix de 1 ${esc(prod().name)}</div><div class="gd-big" id="gv">${fmtN(c)}</div><div class="gd-sub" id="gn" style="opacity:.8">Écris le prix exact convenu avec le client, puis la coche verte</div>${keypad(9)}`);
-      bindKeys(9,()=>{$('#gv',o.el).textContent=fmtN(g.buf?Number(g.buf):c);$('#gn',o.el).textContent=g.buf&&Number(g.buf)!==c?'Prix changé (normal : '+fmtN(c)+')':'Écris le prix exact convenu avec le client, puis la coche verte'},()=>!g.buf||Number(g.buf)>0,()=>{g.price=g.buf?Number(g.buf):0;next()});
+      bindKeys(9,()=>{$('#gv',o.el).textContent=g.buf?fmtN(Number(g.buf)):(ME.isAdmin?fmtN(c):'—');$('#gn',o.el).textContent=g.buf&&Number(g.buf)!==c?'Prix changé (normal : '+fmtN(c)+')':'Écris le prix exact convenu avec le client, puis la coche verte'},()=>ME.isAdmin?(!g.buf||Number(g.buf)>0):Number(g.buf)>0,()=>{g.price=g.buf?Number(g.buf):0;next()});
     }else if(st==='product'){
       const L=S.products.slice().sort((a,b)=>a.name.localeCompare(b.name));
       shell(`<div class="tiles">${L.map(p=>{const q=stockOf(p.id);return `<button type="button" class="tile ${q<=0?'dim':''}" data-p="${p.id}" ${q<=0?'disabled':''}>${p.img?`<img src="${p.img}" alt="">`:`<div class="tph" aria-hidden="true">${esc(p.name.trim().charAt(0).toUpperCase())}</div>`}<b>${fmtN(p.price)}</b><small>${esc(p.name)}</small></button>`}).join('')||'<div class="empty">Aucun produit. Le dirigeant doit en ajouter.</div>'}</div>`);
@@ -3728,11 +3737,13 @@ function openGuided(){
         if(g.pos){const cc=byId(S.clients,g.client.id);if(cc&&cc.lat==null){try{await put('clients',cc.id,{...cc,lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc,geoAt:new Date().toISOString(),geo:geoUrl(g.pos)})}catch(e){}}}
         if(payNow>0)await put('payments',uid('y'),{number:nextNumber('R'),saleId:sid,clientId:g.client.id,amount:payNow,kind:g.type==='credit'?'acompte':'comptant',method:g.method,ref:'',collector:ME.isAdmin?DIRECT:g.seller,date,time:new Date().toISOString(),agent:ME.id,byAdmin:ME.isAdmin});
         await put('moves',uid('m'),{productId:p.id,qty:-g.qty,type:'vente',date,note:num_,agent:ME.id});
-        g.ref='F'+slot.f+'P'+slot.p;g.sid=sid;g.pos=null;g.posTried=0;g.step='done';draw();playVoice('done');let tr=0;const showInv=()=>{if(byId(S.sales,sid))openInvoice(sid);else if(++tr<10)setTimeout(showInv,300)};setTimeout(showInv,250);
+        g.ref='F'+slot.f+'P'+slot.p;g.sid=sid;g.pos=null;g.posTried=0;g.step='done';
+        if(lvl()===1){try{await put('reminders','inv_'+sid,{kind:'inv',saleId:sid,agent:ME.id,agentName:ME.name||'',chiefId:chiefOfAgent(ME.id)||'',status:'pending',at:new Date().toISOString()})}catch(e){console.warn('inv',e)}}
+        draw();playVoice('done');let tr=0;const showInv=()=>{if(byId(S.sales,sid))openInvoice(sid);else if(++tr<10)setTimeout(showInv,300)};if(lvl()!==1)setTimeout(showInv,250);
       };
     }else if(st==='done'){
-      shell(`<div class="gd-done"><div class="chk">${gsvg('ok')}</div><div class="ref">${esc(g.ref)}</div></div><button type="button" class="btn" id="gv2">Voir la facture</button><button type="button" class="gd-ok" id="gn2" aria-label="Nouvelle vente">${gsvg('cash')}</button>`,{noback:true});
-      $('#gv2',o.el).onclick=()=>{o.close();openInvoice(g.sid)};
+      shell(`<div class="gd-done"><div class="chk">${gsvg('ok')}</div><div class="ref">${esc(g.ref)}</div></div>${lvl()===1?'<div class="gd-sub" style="margin:10px 0">Facture transmise au chef de facture et au directeur. Ils l\'envoient au client.</div>':'<button type="button" class="btn" id="gv2">Voir la facture</button>'}<button type="button" class="gd-ok" id="gn2" aria-label="Nouvelle vente">${gsvg('cash')}</button>`,{noback:true});
+      if($('#gv2',o.el))$('#gv2',o.el).onclick=()=>{o.close();openInvoice(g.sid)};
       $('#gn2',o.el).onclick=()=>{o.close();openGuided()};
     }
   }
@@ -3770,7 +3781,7 @@ function kpiL1(){
 let rkK='cur';
 function rankHTML(){
   const R=rwPeriod(rkK),rows=rankData(R.from,R.to);
-  if(!ME.isAdmin&&!rows.some(x=>x.a===ME.id))rows.push({a:ME.id,n:0,amt:0});
+  Object.keys(PROF).filter(i=>PROF[i].role!=='admin'&&PROF[i].active!==false&&!rows.some(x=>x.a===i)).forEach(i=>rows.push({a:i,n:0,amt:0}));
   const pos=rows.findIndex(x=>x.a===ME.id)+1,me=rows[pos-1];
   const chips=`<div class="seg" id="rkk" style="margin-bottom:10px"><button type="button" data-k="cur" aria-pressed="${rkK==='cur'}">Ce mois</button><button type="button" data-k="prev" aria-pressed="${rkK==='prev'}">Mois dernier</button></div>`;
   const medal=i=>['🥇','🥈','🥉'][i]||(i+1)+'e';
@@ -3779,7 +3790,7 @@ function rankHTML(){
     const ahead=pos>1?rows[pos-2]:null,gap=ahead?ahead.n-me.n:0;
     head=`<div class="kpis"><div class="kpi big good"><span>Votre position ${R.label}</span><b>${medal(pos-1)} · ${pos}${pos===1?'er':'e'} sur ${rows.length}</b><small>${me.n} vente${me.n>1?'s':''}${pos===1?' · Vous êtes en tête, continuez !':gap>0?' · Encore '+gap+' vente'+(gap>1?'s':'')+' pour rattraper le '+(pos-1)+(pos-1===1?'er':'e'):' · Une vente de plus et vous passez devant'}</small></div></div>`;
   }
-  return chips+head+`<div class="sec"><h2>Classement des agents</h2><span>${rows.length}</span></div><div class="list">${rows.length?rows.map((x,i)=>`<div class="row" style="cursor:default;${x.a===ME.id?'border-color:var(--gold,#f2b84b)':''}"><div class="l"><b>${medal(i)} ${x.a===ME.id?'Vous':esc(ownerName(x.a))}</b></div><div class="r"><b>${x.n} vente${x.n>1?'s':''}</b></div></div>`).join(''):'<div class="empty">Aucune vente enregistrée sur cette période.</div>'}</div><p class="note">Le classement compte le nombre de ventes personnelles de chaque agent dans le mois.</p>`;
+  return chips+head+`<div class="sec"><h2>Classement des agents</h2><span>${rows.length}</span></div><div class="list">${rows.length?rows.map((x,i)=>`<div class="row" style="cursor:default;${x.a===ME.id?'border-color:var(--gold,#f2b84b)':''}"><div class="l"><b>${medal(i)} ${esc(ownerName(x.a))}${x.a===ME.id?' (vous)':''}</b></div><div class="r"><b>${x.n} vente${x.n>1?'s':''}</b></div></div>`).join(''):'<div class="empty">Aucune vente enregistrée sur cette période.</div>'}</div><p class="note">Le classement compte le nombre de ventes personnelles de chaque agent dans le mois.</p>`;
 }
 function bindRank(root,redraw){root.querySelectorAll('#rkk button').forEach(b=>b.onclick=()=>{rkK=b.dataset.k;redraw()})}
 function vRank(v){const draw=()=>{v.innerHTML='<div class="sec" style="margin-top:12px"><h2>Classement</h2><span>'+rwPeriod(rkK).label+'</span></div>'+rankHTML();bindRank(v,draw)};draw()}
