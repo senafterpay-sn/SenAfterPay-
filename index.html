@@ -1235,7 +1235,8 @@ async function logAct(type,detail){try{await put('logs',uid('l'),{t:new Date().t
 /* ========= Écrans ========= */
 const stPill=s=>({'soldée':'ok','en retard':'bad','en cours':'warn'}[s]||'');
 const dueTag=s=>({retard:['bad','En retard'],aujourdhui:['warn',"Aujourd'hui"],avenir:['','À venir'],payee:['ok','Payée']}[s]);
-function render(){
+function render(){try{invBell()}catch(e){}
+  
   const v=$('#view');if(!v)return;
   const LV=lvl();if(LV===1&&['books','more','clients','due'].includes(tab))tab='home';if(LV!==1&&['rewards','rank'].includes(tab))tab='home';
   document.querySelectorAll('#tabs button').forEach(b=>{b.setAttribute('aria-selected',b.dataset.t===(LV!==1&&tab==='stock'?'more':tab));b.style.display=(LV===1?(b.dataset.t==='books'||b.dataset.t==='more'||b.dataset.t==='clients'||b.dataset.t==='due'):(b.dataset.t==='rewards'||b.dataset.t==='stock'||b.dataset.t==='rank'))?'none':''});
@@ -3009,6 +3010,28 @@ function invCard(){
     return `<div class="row" data-inv="${esc(x.saleId)}" style="align-items:center"><div class="l"><b>${esc(sl?ref(sl):'Facture')} · ${esc(c?c.name:'Client')}</b><small>Saisie par ${esc(x.agentName||ownerName(x.agent))} · ${cbWhen(x.at)}</small></div><span style="color:var(--mute)">›</span></div>`}).join('')}</div></div>`;
 }
 function bindInv(v){v.querySelectorAll('[data-inv]').forEach(r=>r.onclick=()=>openInvoice(r.dataset.inv))}
+const SEEN_K='sap_invseen_';
+const invSeen=()=>{try{return JSON.parse(localStorage.getItem(SEEN_K+(ME.id||'adm'))||'[]')}catch(e){return[]}};
+const invUnread=()=>{const sn=invSeen();return invDocs().filter(x=>!sn.includes(x.id))};
+let invPrev=null;
+function ding(){try{const A=new (window.AudioContext||window.webkitAudioContext)();[880,1175].forEach((f,i)=>{const o=A.createOscillator(),g=A.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,A.currentTime+i*.18);g.gain.exponentialRampToValueAtTime(.35,A.currentTime+i*.18+.02);g.gain.exponentialRampToValueAtTime(.0001,A.currentTime+i*.18+.4);o.connect(g);g.connect(A.destination);o.start(A.currentTime+i*.18);o.stop(A.currentTime+i*.18+.45)})}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+function invBell(){
+  let b=document.getElementById('invbell');
+  if(lvl()<2){if(b)b.remove();return}
+  if(!b){b=document.createElement('button');b.id='invbell';b.type='button';b.setAttribute('aria-label','Messages');
+    b.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 66px);right:12px;z-index:60;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink,#fff);box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer';
+    b.onclick=()=>openInbox();document.body.appendChild(b)}
+  const ids=invUnread(),n=ids.length;
+  b.innerHTML='🔔'+(n?'<span style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e41e3f;color:#fff;font:700 12px/20px sans-serif;text-align:center;box-sizing:border-box">'+(n>99?'99+':n)+'</span>':'');
+  if(invPrev!==null&&n>invPrev){ding();b.animate([{transform:'rotate(0)'},{transform:'rotate(-18deg)'},{transform:'rotate(18deg)'},{transform:'rotate(-12deg)'},{transform:'rotate(0)'}],{duration:700,iterations:3})}
+  invPrev=n;
+}
+function openInbox(){
+  const L=invDocs();
+  try{localStorage.setItem(SEEN_K+(ME.id||'adm'),JSON.stringify([...new Set([...invSeen(),...L.map(x=>x.id)])]))}catch(e){}
+  invBell();
+  const o=sheet('Messages',L.length?`<p class="note" style="margin-top:0">Factures saisies par les agents simples. Touchez-en une pour l'envoyer au client.</p><div class="list">${L.map(x=>{const sl=byId(S.sales,x.saleId),c=sl&&byId(S.clients,sl.clientId);return `<div class="row" data-inv="${esc(x.saleId)}" style="align-items:center"><div class="l"><b>${esc(sl?ref(sl):'Facture')} · ${esc(c?c.name:'Client')}</b><small>Saisie par ${esc(x.agentName||ownerName(x.agent))} · ${cbWhen(x.at)}</small></div><span style="color:var(--mute)">›</span></div>`}).join('')}</div>`:'<div class="empty">Aucun message. Les factures à envoyer apparaîtront ici.</div>',(el)=>{el.querySelectorAll('[data-inv]').forEach(r=>r.onclick=()=>{o.close();openInvoice(r.dataset.inv)})});
+}
 function noWaSheet(b64,name,o,ph){
   sheet('Pas de WhatsApp',`<div class="card" style="border:1.5px solid var(--bad)"><b>Ce numéro n'a pas de WhatsApp</b><p class="note" style="margin:4px 0 0">+${esc(ph)}${o.name?' · '+esc(o.name):''}</p></div><div style="height:10px"></div>
     <button class="btn" id="nwsms">Envoyer le message par SMS</button>
@@ -3526,7 +3549,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='03-12 · v59';
+const APP_VER='03-12 · v60';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3785,12 +3808,7 @@ function rankHTML(){
   const pos=rows.findIndex(x=>x.a===ME.id)+1,me=rows[pos-1];
   const chips=`<div class="seg" id="rkk" style="margin-bottom:10px"><button type="button" data-k="cur" aria-pressed="${rkK==='cur'}">Ce mois</button><button type="button" data-k="prev" aria-pressed="${rkK==='prev'}">Mois dernier</button></div>`;
   const medal=i=>['🥇','🥈','🥉'][i]||(i+1)+'e';
-  let head='';
-  if(pos&&me){
-    const ahead=pos>1?rows[pos-2]:null,gap=ahead?ahead.n-me.n:0;
-    head=`<div class="kpis"><div class="kpi big good"><span>Votre position ${R.label}</span><b>${medal(pos-1)} · ${pos}${pos===1?'er':'e'} sur ${rows.length}</b><small>${me.n} vente${me.n>1?'s':''}${pos===1?' · Vous êtes en tête, continuez !':gap>0?' · Encore '+gap+' vente'+(gap>1?'s':'')+' pour rattraper le '+(pos-1)+(pos-1===1?'er':'e'):' · Une vente de plus et vous passez devant'}</small></div></div>`;
-  }
-  return chips+head+`<div class="sec"><h2>Classement des agents</h2><span>${rows.length}</span></div><div class="list">${rows.length?rows.map((x,i)=>`<div class="row" style="cursor:default;${x.a===ME.id?'border-color:var(--gold,#f2b84b)':''}"><div class="l"><b>${medal(i)} ${esc(ownerName(x.a))}${x.a===ME.id?' (vous)':''}</b></div><div class="r"><b>${x.n} vente${x.n>1?'s':''}</b></div></div>`).join(''):'<div class="empty">Aucune vente enregistrée sur cette période.</div>'}</div><p class="note">Le classement compte le nombre de ventes personnelles de chaque agent dans le mois.</p>`;
+  return chips+`<div class="sec"><h2>Classement des agents</h2><span>${rows.length}</span></div><div class="list">${rows.length?rows.map((x,i)=>`<div class="row" style="cursor:default"><div class="l"><b>${medal(i)} ${esc(ownerName(x.a))}</b></div><div class="r"><b>${x.n} vente${x.n>1?'s':''}</b></div></div>`).join(''):'<div class="empty">Aucune vente enregistrée sur cette période.</div>'}</div><p class="note">Le classement compte le nombre de ventes personnelles de chaque agent dans le mois.</p>`;
 }
 function bindRank(root,redraw){root.querySelectorAll('#rkk button').forEach(b=>b.onclick=()=>{rkK=b.dataset.k;redraw()})}
 function vRank(v){const draw=()=>{v.innerHTML='<div class="sec" style="margin-top:12px"><h2>Classement</h2><span>'+rwPeriod(rkK).label+'</span></div>'+rankHTML();bindRank(v,draw)};draw()}
