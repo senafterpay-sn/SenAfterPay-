@@ -2293,11 +2293,9 @@ function vMore(v){
     ${ME.isAdmin?item('gear','Entreprise','Nom, téléphone, adresse et mentions des factures','comp'):''}
     ${ME.isAdmin?item('down','Voix en wolof','Enregistrer les consignes de la vente guidée','voice'):''}
     ${ME.isAdmin?item('down','Exporter les données','Ventes, paiements, échéances, clients (Excel)','exp'):''}
-    ${item('gear','WhatsApp utilisé','Business ou normal pour envoyer factures et rappels','wapick')}
-    ${item('gear','Mode simple (photos et voix)','Vente guidée pour les employés qui ne lisent pas','simple')}
     ${ME.isAdmin?item('gear','Rappels SMS automatiques','SMS envoyés seuls 5 jours avant chaque paiement','asms'):''}
     ${ME.isAdmin?item('down','Importer d\'anciennes factures','Temporaire : saisir les carnets papier d\'un agent','imp'):''}
-    ${ME.isAdmin?item('team','Suivi des agents','Carte, trajets, pas, visites, alertes d\'immobilité','trkd'):item('team','Mon travail','Commencer ou terminer le travail, visites, pas','trkw')}
+    ${ME.isAdmin?item('team','Suivi des agents','Carte, trajets, pas, visites, alertes d\'immobilité','trkd'):''}
     ${ME.isAdmin?item('log','Journal des opérations','Annulations, changements de chef, stock','log'):''}
   </div>`;
   v.querySelectorAll('[data-m]').forEach(r=>r.onclick=()=>({stock:()=>{tab='stock';render()},cash:()=>openCash(),staff:()=>openStaff(),comp:()=>openCompany(),exp:()=>openExports(),log:()=>openJournal(),simple:()=>openSimpleSettings(),wapick:()=>openWaPick(),imgtest:()=>openImgTest(),access:()=>openAccess(),rew:()=>openRewards(),rank:()=>openRank(),voice:()=>openVoices(),imp:()=>openImport(),asms:()=>openAutoSms(),trkd:()=>TRK.openTracking(),trkw:()=>TRK.openWork()})[r.dataset.m]());
@@ -3002,7 +3000,7 @@ function openWaPick(){
 }
 /* Numéro qui ne semble pas être sur WhatsApp : on propose le message SMS (ou on force WhatsApp si la vérification se trompe). */
 /* Boîte des factures : l'agent simple ne les envoie pas aux clients ; le chef de facture et le directeur les reçoivent ici et les envoient. */
-const invDocs=()=>S.reminders.filter(x=>x.kind==='inv'&&x.status==='pending'&&(ME.isAdmin||(lvl()===2&&x.chiefId===ME.id))).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+const invDocs=()=>S.reminders.filter(x=>x.kind==='inv'&&x.status==='pending'&&(ME.isAdmin||(lvl()===2&&(!x.chiefId||x.chiefId===ME.id)))).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 async function invDone(sid){const x=S.reminders.find(z=>z.id==='inv_'+sid);if(x&&x.status==='pending'&&lvl()>=2){try{await put('reminders',x.id,{...x,status:'sent',sentAt:new Date().toISOString(),sentBy:ME.id||''});rerender()}catch(e){}}}
 function invCard(){
   if(lvl()<2)return '';const L=invDocs();if(!L.length)return '';
@@ -3359,7 +3357,8 @@ function openCompany(){
   <label for="kf">Message en bas des factures</label><input id="kf" value="${esc(c.footer||'Merci de votre confiance.')}">
   <label for="kq">Message de rappel avant échéance (modèle)</label><input id="kq" value="${esc(c.reminder)}" placeholder="Laisser vide pour le message par défaut">
   <p class="note">Mots à insérer : {nom} {montant} {produit} {facture} {tranche} {date}</p>
-  <div style="height:14px"></div><button class="btn" id="ok">Enregistrer</button>`,(el,o)=>{
+  <div style="height:14px"></div><button class="btn sec2" id="kwp">WhatsApp utilisé : Business ou normal</button><div style="height:8px"></div><button class="btn" id="ok">Enregistrer</button>`,(el,o)=>{
+    $('#kwp',el).onclick=()=>{o.close();openWaPick()};
     $('#ok',el).onclick=async()=>{
       await put('settings','company',{website:val(el,'kz').trim(),reminder:val(el,'kq').trim(),name:val(el,'kn').trim()||'SenAfterPay',phone:val(el,'kt').trim(),whatsapp:val(el,'kw').trim(),address:val(el,'ka').trim(),ninea:val(el,'kr').trim(),rccm:val(el,'kc').trim(),email:val(el,'ke').trim(),footer:val(el,'kf').trim(),waGroup:val(el,'kg').trim()});
       await logAct('Entreprise modifiée','Coordonnées des documents');toast('Entreprise enregistrée');o.close();
@@ -3549,7 +3548,7 @@ const GI={
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
 const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='03-12 · v60';
+const APP_VER='04-12 · v61';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3748,19 +3747,20 @@ function openGuided(){
         const ge=$('#ge',o.el),btn=$('#go',o.el);ge.textContent='';
         if(stockOf(p.id)<g.qty){ge.textContent='Stock insuffisant.';return}
         const B=books().filter(b=>b.open).sort((a,b)=>((b.owner===ME.id)-(a.owner===ME.id))||b.num-a.num);
-        let bk=B.find(b=>b.chief===g.seller)||B[0],tel=bk?chiefTelOf(bk.num,bk.owner):'';
+        const isCash=g.type==='cash';
+        let bk=isCash?null:(B.find(b=>b.chief===g.seller)||B[0]),tel=bk?chiefTelOf(bk.num,bk.owner):'';
         if(bk&&!okTel(tel)){ge.textContent='Le téléphone du chef de la facture F'+bk.num+' manque. Appelle le dirigeant.';return}
-        if(!bk){const sf=S.staff.find(x=>x.name===g.seller);tel=sf&&sf.phone||'';if(!ME.isAdmin||!okTel(tel)){ge.textContent='Aucune facture ouverte. Appelle le dirigeant.';return}}
+        if(!bk&&!isCash){const sf=S.staff.find(x=>x.name===g.seller);tel=sf&&sf.phone||'';if(!ME.isAdmin||!okTel(tel)){ge.textContent='Aucune facture ouverte. Appelle le dirigeant.';return}}
         btn.disabled=true;
         let slot;const sid=uid('s'),num_=nextNumber('V');
-        try{slot=await takePage(bk?bk.num:null,bk?bk.chief:g.seller,sid,tel,bk?bk.owner:(ME.id||''))}catch(e){console.warn('takePage',e);ge.textContent=whyFail(e);btn.disabled=false;return}
+        try{slot=isCash?{f:null,p:null,o:ME.id||''}:await takePage(bk?bk.num:null,bk?bk.chief:g.seller,sid,tel,bk?bk.owner:(ME.id||''))}catch(e){console.warn('takePage',e);ge.textContent=whyFail(e);btn.disabled=false;return}
         const date=g.date||today(),u=unit(),lines=[{productId:p.id,name:p.name,qty:g.qty,price:u,listPrice:cat()}];
-        if(u!==cat())await logAct('Prix modifié','F'+slot.f+'P'+slot.p+' · '+p.name+' : '+fmtN(cat())+' → '+fmtN(u));
+        if(u!==cat())await logAct('Prix modifié',(isCash?num_:'F'+slot.f+'P'+slot.p)+' · '+p.name+' : '+fmtN(cat())+' → '+fmtN(u));
         await put('sales',sid,{number:num_,date,clientId:g.client.id,agent:ME.id,byAdmin:ME.isAdmin,fnum:slot.f,page:slot.p,owner:slot.o,seller:g.seller,lines,total:t,type:g.type,deposit:g.type==='credit'?g.dep:0,months:sch.length||0,schedule:sch,created:new Date().toISOString(),guided:true,soldBy:ME.id||'',soldByName:ME.name||g.seller||'',chiefId:chiefOfAgent(ME.id)||'',...(g.pos?{lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc}:{})});
         if(g.pos){const cc=byId(S.clients,g.client.id);if(cc&&cc.lat==null){try{await put('clients',cc.id,{...cc,lat:g.pos.lat,lng:g.pos.lng,acc:g.pos.acc,geoAt:new Date().toISOString(),geo:geoUrl(g.pos)})}catch(e){}}}
         if(payNow>0)await put('payments',uid('y'),{number:nextNumber('R'),saleId:sid,clientId:g.client.id,amount:payNow,kind:g.type==='credit'?'acompte':'comptant',method:g.method,ref:'',collector:ME.isAdmin?DIRECT:g.seller,date,time:new Date().toISOString(),agent:ME.id,byAdmin:ME.isAdmin});
         await put('moves',uid('m'),{productId:p.id,qty:-g.qty,type:'vente',date,note:num_,agent:ME.id});
-        g.ref='F'+slot.f+'P'+slot.p;g.sid=sid;g.pos=null;g.posTried=0;g.step='done';
+        g.ref=isCash?num_:'F'+slot.f+'P'+slot.p;g.sid=sid;g.pos=null;g.posTried=0;g.step='done';
         if(lvl()===1){try{await put('reminders','inv_'+sid,{kind:'inv',saleId:sid,agent:ME.id,agentName:ME.name||'',chiefId:chiefOfAgent(ME.id)||'',status:'pending',at:new Date().toISOString()})}catch(e){console.warn('inv',e)}}
         draw();playVoice('done');let tr=0;const showInv=()=>{if(byId(S.sales,sid))openInvoice(sid);else if(++tr<10)setTimeout(showInv,300)};if(lvl()!==1)setTimeout(showInv,250);
       };
