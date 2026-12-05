@@ -63,6 +63,7 @@ extra = '''
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
@@ -227,6 +228,8 @@ cat > native/SapSharePlugin.java <<'SAP_EOF'
 package sn.senafterpay.app;
 
 import android.Manifest;
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -278,7 +281,8 @@ import java.io.OutputStream;
     permissions = {
         @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO }),
         @Permission(alias = "sms", strings = { Manifest.permission.SEND_SMS }),
-        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS })
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS }),
+        @Permission(alias = "accounts", strings = { Manifest.permission.GET_ACCOUNTS })
     }
 )
 public class SapSharePlugin extends Plugin {
@@ -389,24 +393,85 @@ public class SapSharePlugin extends Plugin {
             requestPermissionForAlias("contacts", call, "shareAfterPerm");
             return;
         }
+        android.content.SharedPreferences pr = getContext().getSharedPreferences("sap_share", Context.MODE_PRIVATE);
+        if (!ph.isEmpty() && getPermissionState("accounts") != PermissionState.GRANTED && !pr.getBoolean("accAsked", false)) {
+            pr.edit().putBoolean("accAsked", true).apply();
+            requestPermissionForAlias("accounts", call, "shareAfterPerm");
+            return;
+        }
         doShare(call);
     }
 
     @PermissionCallback
     private void shareAfterPerm(PluginCall call) {
-        doShare(call);
+        shareImage(call);
     }
 
-    private void doShare(PluginCall call) {
+    /* WhatsApp ajoute lui-même une fiche « profil WhatsApp » aux contacts dont le numéro est sur WhatsApp.
+       Sa présence prouve que le numéro est sur WhatsApp et que la discussion peut s'ouvrir directement. */
+    private boolean waKnown(String phone) {
+        Cursor c = null;
+        try {
+            c = getContext().getContentResolver().query(ContactsContract.Data.CONTENT_URI,
+                    new String[]{ContactsContract.Data._ID},
+                    ContactsContract.Data.MIMETYPE + " IN (?,?) AND " + ContactsContract.Data.DATA1 + " LIKE ?",
+                    new String[]{"vnd.android.cursor.item/vnd.com.whatsapp.profile", "vnd.android.cursor.item/vnd.com.whatsapp.w4b.profile", phone + "@%"}, null);
+            return c != null && c.moveToFirst();
+        } catch (Exception e) {
+            return true;
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    /* Demande à WhatsApp de synchroniser ses contacts immédiatement (sans cela, il peut mettre plusieurs minutes à voir un nouveau contact). */
+    private void forceWaSync() {
+        try {
+            AccountManager am = AccountManager.get(getContext());
+            String[] types = {"com.whatsapp", "com.whatsapp.w4b"};
+            for (String t : types) {
+                Account[] accs = am.getAccountsByType(t);
+                for (Account a : accs) {
+                    Bundle b = new Bundle();
+                    b.putBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL, true);
+                    b.putBoolean(android.content.ContentResolver.SYNC_EXTRAS_EXPEDITED, true);
+                    android.content.ContentResolver.requestSync(a, ContactsContract.AUTHORITY, b);
+                }
+            }
+        } catch (Exception e) { }
+    }
+
+    private void doShare(final PluginCall call) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                doShareNow(call);
+            }
+        }).start();
+    }
+
+    private void doShareNow(PluginCall call) {
         try {
             String name = safe(call.getString("name", "facture.png"));
             byte[] data = decode(call.getString("data", ""));
             String text = call.getString("text", "");
             String phone = call.getString("phone", "").replaceAll("\\D", "");
+            boolean force = Boolean.TRUE.equals(call.getBoolean("force", false));
             Context ctx = getContext();
-            if (!phone.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
-                if (ensureContact(phone, call.getString("label", ""))) {
-                    try { Thread.sleep(2500); } catch (InterruptedException ie) { }
+            boolean known = force;
+            if (!phone.isEmpty() && !force && getPermissionState("contacts") == PermissionState.GRANTED) {
+                boolean created = ensureContact(phone, call.getString("label", ""));
+                known = waKnown(phone);
+                if (!known) {
+                    /* On demande à WhatsApp de relire les contacts tout de suite, puis on attend qu'il reconnaisse le numéro. */
+                    forceWaSync();
+                    long limit = System.currentTimeMillis() + (created ? 12000 : 4000);
+                    int tick = 0;
+                    while (!known && System.currentTimeMillis() < limit) {
+                        try { Thread.sleep(500); } catch (InterruptedException ie) { }
+                        known = waKnown(phone);
+                        if (!known && (++tick % 8 == 0)) forceWaSync();
+                    }
                 }
             }
             File dir = new File(ctx.getCacheDir(), "partage");
@@ -428,11 +493,12 @@ public class SapSharePlugin extends Plugin {
             else pkg = installed(wa) ? wa : (installed(biz) ? biz : null);
             String mode;
             if (pkg != null) {
+                /* Toujours envoyer le jid : si WhatsApp ne connaît pas encore le numéro, il affiche sa liste « Envoyer à… » avec l'image déjà jointe. */
                 if (!phone.isEmpty()) i.putExtra("jid", phone + "@s.whatsapp.net");
                 i.setPackage(pkg);
                 ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 getActivity().startActivity(i);
-                mode = phone.isEmpty() ? "whatsapp" : "chat";
+                mode = phone.isEmpty() ? "whatsapp" : (known ? "chat" : "picker");
             } else {
                 Intent ch = Intent.createChooser(i, "Envoyer la facture");
                 getActivity().startActivity(ch);
