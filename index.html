@@ -28,7 +28,11 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:
 .brand{display:flex;align-items:center;gap:10px;min-width:0} .brand img{height:40px;width:auto;flex:none}
 .brand b{font:800 21px/1 var(--f-display);letter-spacing:-.02em;white-space:nowrap;color:#0f2a6b} .brand b i{font-style:normal;color:#e69a00} .brand b u{text-decoration:none;color:#6a1bd6}
 .brand small{display:block;font:500 10.5px var(--f-body);color:#5a6486;letter-spacing:.03em;margin-top:3px;white-space:nowrap}
-.hd-in{gap:8px!important;padding-block:6px!important}
+.gem,.em{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;font-style:normal;line-height:1}
+.em{font-size:22px}
+.hd-in{gap:6px!important;padding-block:6px!important}
+.hd .brand b{font-size:clamp(17px,5.6vw,24px)!important}.hd .hbtn{width:38px;height:38px}.hd .hact{gap:6px}
+.hbtn .em{font-size:19px}
 .hbtn{position:relative;flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#e4e9f8;color:#0f2a6b;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .hbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hbtn .bd{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#e41e3f;color:#fff;font:700 11px/19px sans-serif;text-align:center;box-sizing:border-box}
@@ -126,19 +130,19 @@ label{display:block;font-size:12px;font-weight:600;color:var(--mute);margin:12px
 </style></head><body><header class="hd"><div class="hd-in">
   <button class="hbtn" id="hmenu" type="button" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div class="brand"><b>Sen<i>After</i><u>Pay</u></b></div>
-  <div class="hact"><button class="hbtn" id="hclock" type="button" aria-label="Rappels"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button><button class="hbtn" id="hsearch" type="button" aria-label="Rechercher un client"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="hbtn" id="hmsg" type="button" aria-label="Messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button></div>
+  <div class="hact"><button class="hbtn" id="hclock" type="button" aria-label="Rappels"><i class="em">⏰</i></button><button class="hbtn" id="hsearch" type="button" aria-label="Rechercher un client"><i class="em">🔍</i></button><button class="hbtn" id="hmsg" type="button" aria-label="Messages"><i class="em">💬</i></button></div>
   <div class="who" id="who" style="display:none"></div>
 </div></header>
 <div class="wrap"><main id="view" aria-live="polite"></main></div>
 <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
-  <button role="tab" data-t="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Accueil</button>
-  <button role="tab" data-t="sales"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>Ventes</button>
-  <button role="tab" data-t="books"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Factures</button>
-  <button role="tab" data-t="due"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Échéances</button>
-  <button role="tab" data-t="clients"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Clients</button>
- <button role="tab" data-t="stock" style="display:none"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg>Stock</button>
- <button role="tab" data-t="rank" style="display:none"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/></svg>Classement</button>
-  <button role="tab" data-t="rewards" style="display:none"><svg viewBox="0 0 24 24"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>Récompenses</button>
+  <button role="tab" data-t="home"><i class="em">🏠</i>Accueil</button>
+  <button role="tab" data-t="sales"><i class="em">🛒</i>Ventes</button>
+  <button role="tab" data-t="books"><i class="em">🧾</i>Factures</button>
+  <button role="tab" data-t="due"><i class="em">🗓️</i>Échéances</button>
+  <button role="tab" data-t="clients"><i class="em">👥</i>Clients</button>
+ <button role="tab" data-t="stock" style="display:none"><i class="em">📦</i>Stock</button>
+ <button role="tab" data-t="rank" style="display:none"><i class="em">🏆</i>Classement</button>
+  <button role="tab" data-t="rewards" style="display:none"><i class="em">🎁</i>Récompenses</button>
   <button role="tab" data-t="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Plus</button>
 </nav>
 <div id="layer"></div>
@@ -1462,7 +1466,10 @@ function openDuePay(sid,n){
     };
   });
 }
-let dueF='all';
+let dueF='all',dueQ='';
+const nrm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-.]/g,'/').replace(/\s+/g,' ').trim();
+function dueKey(e){const[y,m,d]=e.due.split('-'),dt=new Date(+y,+m-1,+d);
+  return nrm([d+'/'+m+'/'+y,d+'/'+m,+d+'/'+ +m,e.due,dt.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),dt.toLocaleDateString('fr-FR',{month:'long'}),lvl()>=2&&e.client?e.client.name:'',e.sale?ref(e.sale):''].join(' | '))}
 function dayLabel(d,now){
   const[y,m,dd]=d.split('-').map(Number);
   let t=new Date(y,m-1,dd).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -1475,6 +1482,7 @@ function vDue(v){
   const now=today();let D=dueList();
   const f={late:e=>e.status==='retard',today:e=>e.status==='aujourdhui',soon:e=>{const d=daysUntil(e.due,now);return d>=0&&d<=5},next:e=>e.status==='avenir'}[dueF];
   if(f)D=D.filter(f);
+  const dq=nrm(dueQ);if(dq)D=D.filter(e=>dueKey(e).includes(dq));
   const days=[...new Set(D.map(e=>e.due))].sort();
   const chips=[['all','Tout'],['late','Retards'],['soon','5 jours'],['next','À venir']];
   const nSoon=dueList().filter(e=>{const d=daysUntil(e.due,now);return d>=0&&d<=5}).length;
@@ -1482,14 +1490,16 @@ function vDue(v){
   v.innerHTML=`<div class="sec"><h2>Échéances</h2><span>${D.length} · ${money(D.reduce((a,e)=>a+e.balance,0))}</span></div>
   ${waDueToday().length?`<button type="button" class="btn" id="goWa" style="width:100%;margin-bottom:10px">WhatsApp : ${waDueToday().length} rappel${waDueToday().length>1?'s':''} du jour</button>`:''}
   ${nSoon&&dueF!=='soon'?`<button type="button" class="btn" id="goSoon" style="width:100%;margin-bottom:10px">${nSoon} rappel${nSoon>1?'s':''} à envoyer (5 jours)</button>`:''}
+  <input class="search" id="dq" type="search" placeholder="Chercher une date (ex. 15/12, 10 janvier, mars) ou un client" value="${esc(dueQ)}" style="margin-bottom:8px">
   <div class="seg" id="df" style="margin-bottom:6px">${chips.map(c=>`<button data-f="${c[0]}" aria-pressed="${dueF===c[0]}">${c[1]}</button>`).join('')}</div>
   ${days.length?days.map((d,di)=>{const L=D.filter(e=>e.due===d),{t,tag}=dayLabel(d,now);
     const mk=d.slice(0,7),newM=di===0||days[di-1].slice(0,7)!==mk,MD=D.filter(e=>e.due.slice(0,7)===mk);
     let mt=new Date(+mk.slice(0,4),+mk.slice(5,7)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});mt=mt.charAt(0).toUpperCase()+mt.slice(1);
     const mh=newM?`<div class="mh"><span>${esc(mt)}</span><small>${MD.length} paiement${MD.length>1?'s':''} · ${money(MD.reduce((a,e)=>a+e.balance,0))}</small></div>`:'';
     return mh+`<div style="margin:22px 0 8px"><h2 style="font-size:16px">${esc(t)}</h2><div class="note" style="margin:3px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${tag?`<span class="pill ${tag[0]}">${tag[1]}</span>`:''}<span>${L.length} paiement${L.length>1?'s':''} à recevoir · <b>${money(L.reduce((a,e)=>a+e.balance,0))}</b></span></div></div><div class="list">${L.map(e=>dueRow(e,false)).join('')}</div>`}).join(''):'<div class="empty" style="margin-top:14px">Aucune échéance dans cette liste.</div>'}
-  ${dueF==='all'?`<div class="sec" style="margin-top:24px"><h2>Crédits remboursés</h2><span>${done.length}</span></div><div class="list">${done.length?done.map(x=>`<div class="row" data-sale="${x.s.id}"><div class="l"><b>${esc(x.c?x.c.name:'Client')}</b><small>${esc(ref(x.s))}</small></div><div class="r"><span class="pill ok">Soldé</span></div></div>`).join(''):'<div class="empty">Aucun pour le moment.</div>'}</div>`:''}`;
+  ${dueF==='all'&&!dq?`<div class="sec" style="margin-top:24px"><h2>Crédits remboursés</h2><span>${done.length}</span></div><div class="list">${done.length?done.map(x=>`<div class="row" data-sale="${x.s.id}"><div class="l"><b>${esc(x.c?x.c.name:'Client')}</b><small>${esc(ref(x.s))}</small></div><div class="r"><span class="pill ok">Soldé</span></div></div>`).join(''):'<div class="empty">Aucun pour le moment.</div>'}</div>`:''}`;
   v.querySelectorAll('#df button').forEach(b=>b.onclick=()=>{dueF=b.dataset.f;render()});
+  const dqi=v.querySelector('#dq');if(dqi)dqi.oninput=()=>{dueQ=dqi.value;const p=dqi.selectionStart;render();const n=$('#dq');if(n){n.focus();n.setSelectionRange(p,p)}};
   const gw=v.querySelector('#goWa');if(gw)gw.onclick=()=>openWaQueue();
   const gs=v.querySelector('#goSoon');if(gs)gs.onclick=()=>{dueF='soon';render()};
   bindRows(v);
@@ -1546,6 +1556,8 @@ function vStock(v){
   ${ME.isAdmin?'<button class="btn fab" data-act="newprod">+ Produit</button>':''}`;
   bindRows(v);
 }
+const IA={rank:'🏆',rewards:'🎁',access:'🔐',stock:'📦',cash:'💰',staff:'🧑‍💼',comp:'🏢',voice:'🎙️',exp:'📤',imp:'📥',asms:'📲',log:'📋',out:'🚪',trkd:'📍',wapick:'💬'};
+const IE={stock:'📦',cash:'💰',gear:'⚙️',down:'📥',log:'📋',team:'🧭'};
 const IC={stock:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',down:'<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',log:'<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/>',team:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M17 5a3.5 3.5 0 010 7M21.5 20c0-2.5-1.5-4.2-3.5-5"/>'};
 /* ========= TEMPORAIRE : importer d'anciennes factures papier (à retirer quand tous les carnets sont saisis) =========
    Chaque facture est posée sur sa page F…P… (carnet de l'agent choisi), avec sa date d'origine, les paiements déjà reçus
@@ -2288,7 +2300,7 @@ function init(){loadLocal();if(rec&&rec.state==='active')resume();setTimeout(ask
 return{init,ask,openWork,openTracking,onPut,scan,homeCard,start,end,visit,active,get rec(){return rec}};
 })();
 function vMore(v){
-  const item=(k,t,sub,act)=>`<div class="row" data-m="${act}"><div style="display:flex;align-items:center;min-width:0"><div class="ic"><svg viewBox="0 0 24 24">${IC[k]}</svg></div><div class="l"><b>${t}</b><small>${sub}</small></div></div><span style="color:var(--mute)">›</span></div>`;
+  const item=(k,t,sub,act)=>`<div class="row" data-m="${act}"><div style="display:flex;align-items:center;min-width:0"><div class="ic"><i class="em">${IA[act]||IE[k]||'•'}</i></div><div class="l"><b>${t}</b><small>${sub}</small></div></div><span style="color:var(--mute)">›</span></div>`;
   v.innerHTML=`<div class="sec" style="margin-top:12px"><h2>Menu</h2><span>${ME.isAdmin?'Dirigeant':(lvl()===2?'Chef de facture':'Agent simple')}</span></div><div class="list menu">
     ${item('team','Classement','Position des agents selon leurs ventes','rank')}
     ${item('cash','Récompenses',ME.isAdmin?'Pourcentages et gains des agents':'Mes gains et ceux de mon équipe','rew')}
@@ -3460,7 +3472,7 @@ const isSimple=()=>!ME.isAdmin||lsg(SIMPLE_KEY)==='1';
 .tile b{font:800 20px var(--f-body);color:var(--accent)} .tile small{color:var(--mute);font-size:12px;text-align:center}
 .tile.dim{opacity:.4}
 .tile.huge{padding:22px 10px;gap:12px}.tile.huge .n{font:800 56px/1 var(--f-body);color:var(--accent)}
-.tile svg{width:64px;height:64px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile .gem{font-size:58px}.gd-top button .gem{font-size:26px}.gem+b,.tile .gem{display:block}.tile svg{width:64px;height:64px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tile.c-esp{border-color:var(--ok)} .tile.c-wave{border-color:#1b9be0} .tile.c-om{border-color:#f2780c}
 .tile.c-esp b{color:var(--ok)} .tile.c-wave b{color:#1b9be0} .tile.c-om b{color:#f2780c}
 .qty{display:flex;align-items:center;justify-content:center;gap:18px}
@@ -3564,8 +3576,9 @@ const GI={
   cash:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.01M18 14.5v.01"/>',
   cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/>'
 };
-const gsvg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>`;
-const APP_VER='04-12 · v62';
+const GEM={mic:'🎤',back:'⬅️',spk:'🔊',ok:'✅',bs:'⌫',cash:'💵',cal:'🗓️'};
+const gsvg=k=>`<span class="gem" aria-hidden="true">${GEM[k]}</span>`;
+const APP_VER='05-12 · v64';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3724,7 +3737,7 @@ function openGuided(){
       shell(`<div class="gd-sub">Total ${fmtN(t)} FCFA</div><div class="gd-big" id="gv">0</div><div class="gd-err" id="ge"></div>${keypad(9)}`);
       bindKeys(9,()=>{$('#gv',o.el).textContent=fmtN(Number(g.buf||0));$('#ge',o.el).textContent=Number(g.buf||0)>=t?'Trop grand : le crédit doit avoir un reste.':''},()=>Number(g.buf||0)<t,()=>{g.dep=Number(g.buf||0);next()});
     }else if(st==='method'){
-      shell(`<div class="tiles" style="grid-template-columns:1fr"><button type="button" class="tile huge c-esp" data-m="Espèces">${gsvg('cash')}<b style="font-size:28px">Espèces</b></button><button type="button" class="tile huge c-wave" data-m="Wave"><b style="font-size:34px">Wave</b></button><button type="button" class="tile huge c-om" data-m="Orange Money"><b style="font-size:30px">Orange Money</b></button></div>`);
+      shell(`<div class="tiles" style="grid-template-columns:1fr"><button type="button" class="tile huge c-esp" data-m="Espèces">${gsvg('cash')}<b style="font-size:28px">Espèces</b></button><button type="button" class="tile huge c-wave" data-m="Wave"><span class="gem" style="font-size:44px;display:block">🌊</span><b style="font-size:34px">Wave</b></button><button type="button" class="tile huge c-om" data-m="Orange Money"><span class="gem" style="font-size:44px;display:block">🍊</span><b style="font-size:30px">Orange Money</b></button></div>`);
       o.el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{g.method=b.dataset.m;next()});
     }else if(st==='recap'){
       const p=prod(),t=total(),sd=g.date||today(),sig=t+'|'+g.dep+'|'+g.months+'|'+sd,sch=g.type==='credit'?((g.cs&&g.cs.sig===sig)?g.cs.list:schedule5k(t,g.dep,g.months,lvl()===1?autoFirstDue(sd):addMonths(sd,1))):[];
