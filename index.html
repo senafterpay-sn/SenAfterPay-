@@ -28,6 +28,19 @@ h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:
 .brand{display:flex;align-items:center;gap:10px;min-width:0} .brand img{height:40px;width:auto;flex:none}
 .brand b{font:800 21px/1 var(--f-display);letter-spacing:-.02em;white-space:nowrap;color:#0f2a6b} .brand b i{font-style:normal;color:#e69a00} .brand b u{text-decoration:none;color:#6a1bd6}
 .brand small{display:block;font:500 10.5px var(--f-body);color:#5a6486;letter-spacing:.03em;margin-top:3px;white-space:nowrap}
+.fcv{position:relative;display:block;overflow:hidden;border-radius:18px;padding:14px 14px 12px;margin-bottom:14px;cursor:pointer;color:#2a1450;background:linear-gradient(160deg,#fff 0%,#f7e3fb 45%,#ee86d0 100%);border:1px solid #d9a6ea;box-shadow:0 8px 20px rgba(0,0,0,.35),inset 0 0 0 3px rgba(255,255,255,.4)}
+.fcv:before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(90deg,#9a5a2a,#c58442,#9a5a2a)}
+.fcv:after{content:"";position:absolute;left:-10%;right:-10%;bottom:-18px;height:46px;background:linear-gradient(100deg,#5b1fa8,#c9a227 55%,#7b2cc9);border-radius:50% 50% 0 0/100% 100% 0 0;opacity:.85}
+.fcv>*{position:relative;z-index:1}
+.fcv .fl{display:block;height:64px;width:auto;margin:10px auto 2px}
+.fcv .fb{text-align:center;font:800 25px/1.1 var(--f-display);letter-spacing:-.02em}.fcv .fb b{color:#14307f}.fcv .fb i{font-style:normal;color:#e69a00}.fcv .fb u{text-decoration:none;color:#6a1bd6}
+.fcv .ft{text-align:center;font:600 10px var(--f-body);letter-spacing:.04em;color:#14307f;margin-bottom:10px}
+.fcv .fn{display:flex;align-items:stretch;border-radius:999px;overflow:hidden;border:2px solid #d9a21b;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.fcv .fn b{background:linear-gradient(90deg,#4b1590,#7b2cc9);color:#fff;font:italic 800 15px var(--f-display);padding:8px 14px;text-transform:uppercase;white-space:nowrap}
+.fcv .fn span{flex:1;display:grid;place-items:center;font:800 24px var(--f-display);color:#4b1590;letter-spacing:.02em}
+.fcv .fi{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font:600 12px var(--f-body);color:#4b1590;flex-wrap:wrap;padding-bottom:22px}
+.fcv .fi .late{color:#b3122e;font-weight:800}
+.fcv .bar{background:rgba(75,21,144,.18)}.fcv .bar i{background:#d9a21b}
 .gem,.em{font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;font-style:normal;line-height:1}
 .em{font-size:22px}
 .hd-in{gap:6px!important;padding-block:6px!important}
@@ -1297,7 +1310,6 @@ function vHome(v){
     ${ME.isAdmin?`<div class="kpi"><span>Valeur du stock</span><b>${money(d.stockVal)}</b><small>Au prix d'achat</small></div>`:''}
   </div>
   ${LV===3?`<div class="sec"><h2>Encaissements</h2><span>${per}</span></div><div class="card">${chartHTML(d.byDay,R.from,R.to)}</div>`:''}
-  ${soon.length&&LV>=2?`<div class="sec"><h2>Rappels à envoyer (5 jours)</h2><span>${soon.length}</span></div><div class="list">${soon.map(dueRow).join('')}</div>`:''}
   ${LV>=2?`<div class="sec"><h2>À encaisser aujourd'hui</h2><span>${tod.length}</span></div>
   <div class="list">${tod.length?tod.map(e=>dueRow(e)).join(''):'<div class="empty">Aucune échéance prévue aujourd\'hui.</div>'}</div>`:''}
   ${LV>=2?`<div class="sec"><h2>Retards à relancer</h2><span>${late.length}</span></div>
@@ -1512,7 +1524,7 @@ function vBooks(v){
   if(bookView==='books'){
     const B=books().sort((a,b)=>b.num-a.num).filter(b=>!q||('f'+b.num).includes(q)||b.chief.toLowerCase().replace(/\s/g,'').includes(q)||ownerName(b.owner).toLowerCase().replace(/\s/g,'').includes(q)||ownerZone(b.owner).toLowerCase().replace(/\s/g,'').includes(q));
     const lateB={};A.forEach(x=>{if(x.st.late>0&&x.s.fnum){const k=ow(x.s)+'|'+x.s.fnum;const t=lateB[k]=lateB[k]||{n:0,amt:0};t.n++;t.amt+=x.st.late}});
-    const rowB=b=>{const lt=lateB[b.owner+'|'+b.num];return `<div class="row" data-book="${b.owner}|${b.num}"><div class="l"><b>Facture F${b.num}</b><small>Chef : ${esc(b.chief||'non défini')}</small>${lt?`<small style="color:var(--bad);font-weight:700">${lt.n} client${lt.n>1?'s':''} en retard · ${money(lt.amt)}</small>`:''}<div class="bar" aria-hidden="true"><i style="width:${Math.round(b.used/PAGES*100)}%"></i></div></div><div class="r"><b>${b.used}/${PAGES}</b><span class="pill ${b.open?'':'warn'}">${b.open?'Ouverte':'Complète'}</span>${lt?'<span class="pill bad">Retard</span>':''}</div></div>`};
+    const rowB=b=>{const lt=lateB[b.owner+'|'+b.num];return `<div class="fcv" data-book="${b.owner}|${b.num}"><img class="fl" alt="SenAfterPay" src="${window.SAP_EMBLEM||''}"><div class="fb"><b>Sen<i>After</i><u>Pay</u></b></div><div class="ft">ACHETEZ AUJOURD'HUI, PAYEZ APRÈS.</div><div class="fn"><b>Facture N°</b><span>F${b.num}</span></div><div class="fi"><div><div>Chef : ${esc(b.chief||'non défini')}</div>${lt?`<div class="late">${lt.n} client${lt.n>1?'s':''} en retard · ${money(lt.amt)}</div>`:''}</div><div style="text-align:right"><b style="font-size:15px">${b.used}/${PAGES}</b><div>${b.open?'Ouverte':'Complète'}${lt?' · Retard':''}</div></div></div><div class="bar" aria-hidden="true" style="margin-top:-14px"><i style="width:${Math.round(b.used/PAGES*100)}%"></i></div></div>`};
     if(!B.length)body='<div class="empty">Aucune facture. Le directeur en crée une pour chaque agent (bouton + Facture).</div>';
     else if(ME.isAdmin){const g={};B.forEach(b=>(g[b.owner]=g[b.owner]||[]).push(b));
       body=Object.keys(g).sort((x,y)=>ownerName(x).localeCompare(ownerName(y))).map(o=>`<div class="sec"><h2>${esc(ownerName(o))}${ownerZone(o)?' · '+esc(ownerZone(o)):''}</h2><span>${g[o].length} facture${g[o].length>1?'s':''}</span></div><div class="list">${g[o].map(rowB).join('')}</div>`).join('')}
@@ -3578,7 +3590,7 @@ const GI={
 };
 const GEM={mic:'🎤',back:'⬅️',spk:'🔊',ok:'✅',bs:'⌫',cash:'💵',cal:'🗓️'};
 const gsvg=k=>`<span class="gem" aria-hidden="true">${GEM[k]}</span>`;
-const APP_VER='05-12 · v64';
+const APP_VER='05-12 · v65';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
