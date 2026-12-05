@@ -1044,7 +1044,7 @@ function saleState(sale,pays,now){
 window.__calc={buildSchedule,allocate,saleState,addMonths,addDays};
 
 /* ========= Données : base partagée (db) ou, à défaut, stockage local du téléphone ========= */
-const COLS=['clients','products','costs','sales','payments','moves','cancels','staff','invoices','slots','expenses','remittances','counts','logs','settings','reminders','tracks','agentinfo'];
+const COLS=['clients','products','costs','sales','payments','moves','cancels','staff','invoices','slots','expenses','remittances','counts','logs','settings','reminders','tracks','agentinfo','rank'];
 const S={clients:[],products:[],costs:[],sales:[],payments:[],moves:[],cancels:[],staff:[],invoices:[],slots:[],expenses:[],remittances:[],counts:[],logs:[],settings:[],reminders:[],tracks:[],agentinfo:[]};
 let DB=null,ME={id:null,name:'',isAdmin:false},NAMES={},mode='local',ready=false,tab='home',query='';
 const lsGet=c=>{try{return JSON.parse(localStorage.getItem('sap_'+c)||'[]')}catch(e){return[]}};
@@ -1261,7 +1261,7 @@ async function logAct(type,detail){try{await put('logs',uid('l'),{t:new Date().t
 /* ========= Écrans ========= */
 const stPill=s=>({'soldée':'ok','en retard':'bad','en cours':'warn'}[s]||'');
 const dueTag=s=>({retard:['bad','En retard'],aujourdhui:['warn',"Aujourd'hui"],avenir:['','À venir'],payee:['ok','Payée']}[s]);
-function render(){try{invBell()}catch(e){}
+function render(){try{invBell()}catch(e){}try{rkSync()}catch(e){}
   
   const v=$('#view');if(!v)return;
   const LV=lvl();if(LV===1&&['books','clients','due'].includes(tab))tab='home';if(LV!==1&&['rewards','rank'].includes(tab))tab='home';
@@ -3601,7 +3601,7 @@ function lgImg(k,h){return '<img class="lgi" alt="" src="'+LGI[k]+'" style="heig
 })();
 const GEM={mic:'🎤',back:'⬅️',spk:'🔊',ok:'✅',bs:'⌫',cash:'💵',cal:'🗓️'};
 const gsvg=k=>`<span class="gem" aria-hidden="true">${GEM[k]}</span>`;
-const APP_VER='05-12 · v66';
+const APP_VER='05-12 · v67';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
@@ -3844,9 +3844,20 @@ function openSimpleSettings(){
 
 /* ----- Accès des agents et traces de sécurité (version installée) ----- */
 /* ========= Classement mensuel : nombre de ventes personnelles ========= */
+let rkSig='',rkT=0;
+function rkSync(){
+  if(ME.isAdmin||!ME.id||!navigator.onLine)return;clearTimeout(rkT);
+  rkT=setTimeout(()=>{try{const cs=cancelledSales(),m={};
+    S.sales.forEach(x=>{if(x.agent!==ME.id||x.byAdmin||cs.has(x.id)||!x.date)return;const k=x.date.slice(0,7),e=m[k]||(m[k]={n:0,amt:0});e.n++;e.amt+=Number(x.total)||0});
+    const sig=JSON.stringify(m)+'|'+(ME.name||'');if(sig===rkSig)return;
+    const old=byId(S.rank||[],ME.id);if(old&&JSON.stringify(old.m||{})+'|'+(ME.name||'')===sig){rkSig=sig;return}
+    rkSig=sig;put('rank',ME.id,{id:ME.id,name:ME.name||'',m,at:new Date().toISOString()}).catch(()=>{rkSig=''})}catch(e){}},2500);
+}
 function rankData(from,to){
   const cs=cancelledSales(),m={};
   S.sales.forEach(x=>{if(x.byAdmin||!x.agent||cs.has(x.id)||x.date<from||x.date>to)return;const e=m[x.agent]||(m[x.agent]={a:x.agent,n:0,amt:0});e.n++;e.amt+=Number(x.total)||0});
+  /* Les agents ne voient que leurs ventes : pour les autres on lit le total publié par leur propre application (collection rank). */
+  if(from.slice(0,7)===to.slice(0,7)){const k=from.slice(0,7);(S.rank||[]).forEach(d=>{const a=d.id,v=d.m&&d.m[k];if(!a||m[a]||!v||!(v.n>0))return;m[a]={a,n:Number(v.n)||0,amt:Number(v.amt)||0}})}
   return Object.values(m).sort((p,q)=>q.n-p.n||q.amt-p.amt||ownerName(p.a).localeCompare(ownerName(q.a)));
 }
 function kpiL1(){
