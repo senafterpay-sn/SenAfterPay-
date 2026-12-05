@@ -3083,21 +3083,38 @@ function noWaSheet(b64,name,o,ph){
 }
 async function deliverImage(blob,name,o){
   o=o||{};const ph=o.phone||'';
+  window.__imgErr='';
   initSapn();
   if(SAPN){
     if(ph){try{
-      const b64=await blobB64(blob);toast('Vérification du numéro WhatsApp…');
-      const r=await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg()});
-      if(r&&r.mode==='nowa'){noWaSheet(b64,name,o,ph);return'cancel'}
-      return r&&r.mode==='chat'?'chat':'whatsapp'}catch(e){}}
-    try{await SAPN.saveImage({data:await blobB64(blob),name});return'gallery'}catch(e){window.__imgErr='Enregistrement refusé : '+String((e&&e.message)||e)}
+      const b64=await blobB64(blob),done=waitBox('Préparation de WhatsApp…');
+      let r;try{
+        r=await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg()});
+        /* Ancienne version de l'APK : elle refusait d'ouvrir WhatsApp si le numéro n'était pas encore reconnu. On force l'ouverture. */
+        if(r&&r.mode==='nowa')r=await SAPN.shareImage({data:b64,name,text:o.text||'',phone:ph,label:o.name||'',pkg:waPkg(),force:true})&&{mode:'picker'};
+      }finally{done()}
+      if(r&&r.mode==='picker'){pickerSheet(o,ph);return'picker'}
+      return r&&r.mode==='chat'?'chat':'whatsapp'}catch(e){window.__imgErr='WhatsApp : '+String((e&&e.message)||e).slice(0,120)}}
+    try{await SAPN.saveImage({data:await blobB64(blob),name});return'gallery'}catch(e){window.__imgErr=(window.__imgErr?window.__imgErr+' · ':'')+'Enregistrement refusé : '+String((e&&e.message)||e)}
   }
   const file=new File([blob],name,{type:'image/png'});
   if(ph&&navigator.share){try{if(!navigator.canShare||navigator.canShare({files:[file]})){await navigator.share({files:[file],title:o.title||'',text:o.text||''});return'shared'}}catch(e){if(e&&e.name==='AbortError')return'cancel'}}
   showImageOverlay(blob,name,(window.__imgErr?window.__imgErr+' · ':'')+(SAPN?'':'Application Android non détectée · ')+(ph?'Le partage direct n\'est pas possible ici. Enregistrez l\'image puis envoyez-la sur WhatsApp.':''));
   return'overlay';
 }
-const deliverMsg={chat:'Image prête dans la discussion du client : touchez Envoyer. Si WhatsApp affiche « Envoyer à », choisissez le client',whatsapp:'WhatsApp ouvert : touchez Envoyer',shared:'Choisissez WhatsApp pour envoyer',gallery:'Image enregistrée dans la galerie (dossier SenAfterPay)',overlay:'',cancel:''};
+function waitBox(msg){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(5,8,20,.72);display:flex;align-items:center;justify-content:center;padding:24px';d.innerHTML='<div style="background:var(--card,#141a33);color:var(--ink,#fff);border:1px solid var(--line,#2a3158);border-radius:18px;padding:22px 24px;text-align:center;max-width:300px"><div style="font-size:34px;margin-bottom:8px">💬</div><b>'+msg+'</b><div style="font-size:13px;opacity:.75;margin-top:6px">Quelques secondes…</div></div>';document.body.appendChild(d);return()=>d.remove()}
+/* Le numéro n'est pas encore reconnu par WhatsApp : sa liste « Envoyer à… » s'ouvre avec l'image jointe. Voici quoi faire sans jamais rester bloqué. */
+function pickerSheet(o,ph){
+  sheet('Envoi par WhatsApp',`<div class="card"><b>1.</b> Dans WhatsApp, choisissez <b>${esc(o.name||('+'+ph))}</b> (le contact vient d'être créé) puis touchez Envoyer.<br><br><b>2.</b> S'il n'apparaît pas, ce numéro n'a sans doute pas WhatsApp (ou WhatsApp ne l'a pas encore reconnu).</div><div style="height:10px"></div>
+    <button class="btn" id="pkok">✅ C'est envoyé</button><div style="height:8px"></div>
+    <button class="btn sec2" id="pkwa">Ouvrir la discussion WhatsApp (message écrit)</button><div style="height:8px"></div>
+    <button class="btn sec2" id="pksms">Envoyer plutôt par SMS</button>`,(el,sh)=>{
+    $('#pkok',el).onclick=()=>{sh.close();if(o.sid)invDone(o.sid)};
+    $('#pkwa',el).onclick=()=>{location.href='whatsapp://send?phone='+ph+'&text='+encodeURIComponent(String(o.text||o.title||'SenAfterPay').slice(0,1500))};
+    $('#pksms',el).onclick=()=>{const body=String(o.text||o.title||'SenAfterPay').slice(0,600);sh.close();location.href='sms:+'+ph+'?body='+encodeURIComponent(body)};
+  });
+}
+const deliverMsg={chat:'Image prête dans la discussion du client : touchez Envoyer. Si WhatsApp affiche « Envoyer à », choisissez le client',whatsapp:'WhatsApp ouvert : touchez Envoyer',shared:'Choisissez WhatsApp pour envoyer',gallery:'WhatsApp n\'a pas pu s\'ouvrir : image enregistrée dans la galerie (dossier SenAfterPay), envoyez-la depuis WhatsApp',picker:'',overlay:'',cancel:''};
 // Un seul clic : crée l'image de la facture et l'envoie au client sur WhatsApp (s'il a un numéro), sinon l'enregistre dans la galerie.
 async function sendInvoiceImage(el,s,c,st){
   const name='facture-'+ref(s)+'.png',ph=phoneIntl(c&&c.phone);
@@ -3105,7 +3122,7 @@ async function sendInvoiceImage(el,s,c,st){
     toast('Création de l\'image…');
     const tmp=document.createElement('div');tmp.style.cssText='position:fixed;left:-10000px;top:0;width:800px;background:#fff';tmp.innerHTML=invoiceHTML(s,c,st);document.body.appendChild(tmp);
     let blob;try{blob=await invoiceImage(tmp.querySelector('.fx'))}finally{tmp.remove()}
-    const r=await deliverImage(blob,name,{phone:ph,name:c&&c.name,text:invoiceText(s,c,st),title:'Facture '+ref(s)});
+    const r=await deliverImage(blob,name,{phone:ph,name:c&&c.name,text:invoiceText(s,c,st),title:'Facture '+ref(s),sid:s.id});
     if(deliverMsg[r])toast((ph?'':'Pas de numéro WhatsApp · ')+deliverMsg[r]);
     if(['chat','whatsapp','shared'].includes(r))invDone(s.id);
   }catch(e){toast('Image impossible à créer sur ce téléphone')}
@@ -3601,7 +3618,7 @@ function lgImg(k,h){return '<img class="lgi" alt="" src="'+LGI[k]+'" style="heig
 })();
 const GEM={mic:'🎤',back:'⬅️',spk:'🔊',ok:'✅',bs:'⌫',cash:'💵',cal:'🗓️'};
 const gsvg=k=>`<span class="gem" aria-hidden="true">${GEM[k]}</span>`;
-const APP_VER='05-12 · v67';
+const APP_VER='05-12 · v68';
 const apkInfo=()=>{try{return initSapn()?(SAPN.smsStatus?'APK à jour (retour natif actif)':'APK ANCIENNE : à reconstruire et réinstaller'):'navigateur (pas d\'APK)'}catch(e){return 'inconnu'}};
 const fmtN=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 /* Dictée du nom : le téléphone écoute puis écrit le nom (Chrome, internet nécessaire). Le nom reste modifiable au clavier. */
