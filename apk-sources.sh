@@ -458,20 +458,28 @@ public class SapSharePlugin extends Plugin {
             String phone = call.getString("phone", "").replaceAll("\\D", "");
             boolean force = Boolean.TRUE.equals(call.getBoolean("force", false));
             Context ctx = getContext();
-            boolean known = force;
-            if (!phone.isEmpty() && !force && getPermissionState("contacts") == PermissionState.GRANTED) {
+            boolean nojid = Boolean.TRUE.equals(call.getBoolean("nojid", false));
+            boolean known = force || nojid || getPermissionState("contacts") != PermissionState.GRANTED;
+            if (!phone.isEmpty() && !known) {
                 boolean created = ensureContact(phone, call.getString("label", ""));
                 known = waKnown(phone);
                 if (!known) {
                     /* On demande à WhatsApp de relire les contacts tout de suite, puis on attend qu'il reconnaisse le numéro. */
                     forceWaSync();
-                    long limit = System.currentTimeMillis() + (created ? 12000 : 4000);
+                    long limit = System.currentTimeMillis() + (created ? 15000 : 5000);
                     int tick = 0;
                     while (!known && System.currentTimeMillis() < limit) {
                         try { Thread.sleep(500); } catch (InterruptedException ie) { }
                         known = waKnown(phone);
                         if (!known && (++tick % 8 == 0)) forceWaSync();
                     }
+                }
+                if (!known) {
+                    /* WhatsApp ne reconnaît pas le numéro : on n'ouvre rien (sinon il ouvre la discussion SANS l'image). L'application propose des solutions sûres. */
+                    JSObject n = new JSObject();
+                    n.put("mode", "unknown");
+                    call.resolve(n);
+                    return;
                 }
             }
             File dir = new File(ctx.getCacheDir(), "partage");
@@ -493,12 +501,12 @@ public class SapSharePlugin extends Plugin {
             else pkg = installed(wa) ? wa : (installed(biz) ? biz : null);
             String mode;
             if (pkg != null) {
-                /* Toujours envoyer le jid : si WhatsApp ne connaît pas encore le numéro, il affiche sa liste « Envoyer à… » avec l'image déjà jointe. */
-                if (!phone.isEmpty()) i.putExtra("jid", phone + "@s.whatsapp.net");
+                /* jid seulement quand WhatsApp connaît le numéro (sinon il ouvre la discussion sans l'image). */
+                if (!phone.isEmpty() && !nojid) i.putExtra("jid", phone + "@s.whatsapp.net");
                 i.setPackage(pkg);
                 ctx.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 getActivity().startActivity(i);
-                mode = phone.isEmpty() ? "whatsapp" : (known ? "chat" : "picker");
+                mode = phone.isEmpty() ? "whatsapp" : (nojid ? "list" : "chat");
             } else {
                 Intent ch = Intent.createChooser(i, "Envoyer la facture");
                 getActivity().startActivity(ch);
